@@ -210,6 +210,9 @@
     }
 
     void InvalidateVrStereoCameraFrame() noexcept {
+        #ifdef GAKU_VRIFY_HOSTED
+        GakumasVR::Hosted::ReleaseVrCameraAuthority(true);
+        #endif
         gakumas::vr::InvalidateLiveGazeCenter();
         std::lock_guard lock(vrStereoCameraFrameMutex);
         vrStereoCameraFrame = {};
@@ -996,7 +999,7 @@
 
     // Consumes the controller-input mailbox, advances the rig and, when a
     // mode is active, replaces the pose the head-pose bridge composes onto.
-    void UpdateVrFreeCameraRig(
+    bool UpdateVrFreeCameraRig(
         const gakumas::vr::pose::Pose& gameRequested,
         gakumas::vr::pose::Pose& bridgeBase) {
         namespace vrcam = gakumas::vr::camera;
@@ -1228,10 +1231,16 @@
         if (result.poseValid) {
             bridgeBase = result.rigPose;
         }
+        return result.poseValid;
     }
     // ---- end VR free camera ----
 
-    void ApplyVrHeadPose(void* brain, void* state) {
+    void ApplyVrHeadPose(
+        void* brain,
+        void* state,
+        const float* effectivePos = nullptr,
+        const float* effectiveRot = nullptr,
+        const float* effectiveFov = nullptr) {
         if (!IsVrHeadPoseBridgeEnabled() || state == nullptr) {
             InvalidateVrStereoCameraFrame();
             return;
@@ -1242,9 +1251,21 @@
         UnityVector3 gamePosition{};
         UnityQuaternion gameRotation{};
         float gameFov = 0.0F;
-        if (!TryReadCinemachineState(
-                state, &gamePosition, &gameRotation, &gameFov) ||
-            !IsValidCinemachinePose(gamePosition, gameRotation, gameFov)) {
+        bool hasGamePose = false;
+        if (effectivePos != nullptr && effectiveRot != nullptr &&
+            effectiveFov != nullptr) {
+            gamePosition = {effectivePos[0], effectivePos[1], effectivePos[2]};
+            gameRotation = {
+                effectiveRot[0], effectiveRot[1], effectiveRot[2],
+                effectiveRot[3]};
+            gameFov = *effectiveFov;
+            hasGamePose =
+                IsValidCinemachinePose(gamePosition, gameRotation, gameFov);
+        }
+        if (!hasGamePose &&
+            (!TryReadCinemachineState(
+                 state, &gamePosition, &gameRotation, &gameFov) ||
+             !IsValidCinemachinePose(gamePosition, gameRotation, gameFov))) {
             return;
         }
 
@@ -1263,11 +1284,13 @@
         // The VR free camera substitutes its rig pose for the game pose when
         // a mode is active; in Off mode bridgeBase stays == gameRequested.
         gakumas::vr::pose::Pose bridgeBase = gameRequested;
+        bool rigPoseValid = false;
         try {
-            UpdateVrFreeCameraRig(gameRequested, bridgeBase);
+            rigPoseValid = UpdateVrFreeCameraRig(gameRequested, bridgeBase);
         } catch (...) {
             ReportVrUnityHookException();
             bridgeBase = gameRequested;
+            rigPoseValid = false;
         }
         gakumas::vr::pose::StereoComposedPose composed{};
         const float worldScale = Config::vrWorldScale;
@@ -1327,6 +1350,24 @@
             ReportVrHeadPoseWriteFailure();
             return;
         }
+        #ifdef GAKU_VRIFY_HOSTED
+        if (rigPoseValid && !authoredPhotoSource) {
+            const float rigPos3[3]{
+                bridgeBase.position.x,
+                bridgeBase.position.y,
+                bridgeBase.position.z};
+            const float rigRot4[4]{
+                bridgeBase.orientation.x,
+                bridgeBase.orientation.y,
+                bridgeBase.orientation.z,
+                bridgeBase.orientation.w};
+            GakumasVR::Hosted::SyncVrCameraAuthority(
+                true, ReadCinemachineOutputCamera(brain), rigPos3, rigRot4);
+        } else {
+            GakumasVR::Hosted::SyncVrCameraAuthority(
+                false, nullptr, nullptr, nullptr);
+        }
+        #endif
 
         // Remember the composed head pose: next frame's free-camera update
         // uses it as the movement basis and the snap-turn pivot.

@@ -6,6 +6,8 @@
 #include "GakuCameraAuthority.h"
 #include "GakuRenderCoordination.h"
 #include <algorithm>
+#include <cmath>
+#include <cstring>
 #include <mutex>
 #include <vector>
 
@@ -41,6 +43,13 @@ GakuCameraServiceV1 cameraService{};
 bool cameraServiceValid = false;
 GakuCameraAuthorityServiceV1 cameraAuthority{};
 bool cameraAuthorityValid = false;
+std::atomic<bool> cameraAuthorityRegistered{false};
+std::mutex vrAuthorityMutex{};
+uint64_t vrAuthorityLeaseId = 0;
+uint64_t vrAuthorityPendingLeaseId = 0;
+uint32_t vrAuthorityLeaseState = GAKU_CAMERA_LEASE_NONE;
+void* vrAuthorityLastCamera = nullptr;
+std::atomic<bool> vrAuthoritySelfReleasing{false};
 
 void QueryHostRenderServices() {
     if (hostServicesQueried || !cameraHost.queryService) return;
@@ -149,9 +158,17 @@ void ConnectHostCoordination() {
                 if (!IsUnityAccepting() || !unityReady.load(std::memory_order_acquire)) return;
                 (void)GakumasLocal::HookMain::AfterEndCamera(camera);
             },
-            [](void*, void* brain, void* cameraState, const GakuCameraStateV1*) {
+            [](void*, void* brain, void* cameraState, const GakuCameraStateV1* effectiveBaseView) {
                 if (!IsUnityAccepting() || !unityReady.load(std::memory_order_acquire)) return;
-                GakumasLocal::HookMain::BeforeCameraState(brain, cameraState);
+                if (effectiveBaseView) {
+                    GakumasLocal::HookMain::BeforeCameraStateWithBase(
+                        brain, cameraState,
+                        effectiveBaseView->position,
+                        effectiveBaseView->rotation,
+                        &effectiveBaseView->fov);
+                } else {
+                    GakumasLocal::HookMain::BeforeCameraState(brain, cameraState);
+                }
             },
             [](void*, void* brain, void*) {
                 if (!IsUnityAccepting() || !unityReady.load(std::memory_order_acquire)) return;
@@ -161,6 +178,39 @@ void ConnectHostCoordination() {
         const auto st = renderCoord.registerObserver(renderCoord.context, &callbacks);
         renderCoordConnected.store(st == GAKU_OK, std::memory_order_release);
         GakumasLocal::Log::InfoFmt("VRIFY_RENDER_COORD observer status=%d caps=0x%x", st, renderCoordCaps);
+    }
+
+    if (cameraAuthorityValid && !cameraAuthorityRegistered.load(std::memory_order_acquire) &&
+        cameraAuthority.registerProvider && cameraAuthority.acquireLease &&
+        cameraAuthority.releaseLease && cameraAuthority.submitState) {
+        GakuCameraProviderCallbacksV1 authCallbacks{};
+        authCallbacks.abiVersion = GAKU_CAMERA_AUTHORITY_VERSION;
+        authCallbacks.structSize = sizeof(authCallbacks);
+        authCallbacks.providerId = "gaku.vrify";
+        authCallbacks.userData = nullptr;
+        authCallbacks.onReleaseRequested = [](void*, uint64_t leaseId, uint32_t) {
+            bool externalPreempt = false;
+            {
+                std::lock_guard lock(vrAuthorityMutex);
+                if (leaseId == 0 || leaseId == vrAuthorityLeaseId || leaseId == vrAuthorityPendingLeaseId) {
+                    externalPreempt = !vrAuthoritySelfReleasing.load(std::memory_order_acquire) &&
+                        (vrAuthorityLeaseId != 0 || vrAuthorityPendingLeaseId != 0);
+                    vrAuthorityLeaseId = 0;
+                    vrAuthorityPendingLeaseId = 0;
+                    vrAuthorityLeaseState = GAKU_CAMERA_LEASE_REVOKED;
+                    vrAuthorityLastCamera = nullptr;
+                }
+            }
+            if (externalPreempt && gakumas::vr::camera::IsVrFreeCameraLocomotionActive()) {
+                gakumas::vr::camera::RequestVrFreeCameraMode(gakumas::vr::camera::VrFreeCameraMode::Off);
+            }
+            if (cameraAuthority.confirmRelease && leaseId != 0) {
+                (void)cameraAuthority.confirmRelease(cameraAuthority.context, leaseId, GAKU_OK);
+            }
+        };
+        const auto st = cameraAuthority.registerProvider(cameraAuthority.context, &authCallbacks);
+        cameraAuthorityRegistered.store(st == GAKU_OK, std::memory_order_release);
+        GakumasLocal::Log::InfoFmt("VRIFY_CAMERA_AUTHORITY register status=%d", st);
     }
 }
 
@@ -228,6 +278,143 @@ void UnregisterCameraRole(void* camera) noexcept {
         registeredRoleCameras.end());
 }
 
+void ReleaseVrCameraAuthority(bool restoreNative) noexcept {
+    uint64_t activeId = 0;
+    uint64_t pendingId = 0;
+    {
+        std::lock_guard lock(vrAuthorityMutex);
+        activeId = vrAuthorityLeaseId;
+        pendingId = vrAuthorityPendingLeaseId;
+        vrAuthorityLeaseId = 0;
+        vrAuthorityPendingLeaseId = 0;
+        vrAuthorityLeaseState = GAKU_CAMERA_LEASE_NONE;
+        vrAuthorityLastCamera = nullptr;
+    }
+    if (!cameraAuthorityRegistered.load(std::memory_order_acquire) || !cameraAuthority.releaseLease) {
+        return;
+    }
+    const uint32_t mode = restoreNative
+        ? GAKU_CAMERA_RELEASE_RESTORE_NATIVE
+        : GAKU_CAMERA_RELEASE_HANDOFF;
+    vrAuthoritySelfReleasing.store(true, std::memory_order_release);
+    if (activeId != 0) {
+        try { (void)cameraAuthority.releaseLease(cameraAuthority.context, activeId, mode); } catch (...) {}
+    }
+    if (pendingId != 0 && pendingId != activeId) {
+        try { (void)cameraAuthority.releaseLease(cameraAuthority.context, pendingId, mode); } catch (...) {}
+    }
+    vrAuthoritySelfReleasing.store(false, std::memory_order_release);
+}
+
+void SyncVrCameraAuthority(
+    bool active,
+    void* outputCamera,
+    const float* position3,
+    const float* rotation4) noexcept {
+    if (!cameraAuthorityRegistered.load(std::memory_order_acquire) ||
+        !IsUnityAccepting() || !unityReady.load(std::memory_order_acquire)) {
+        return;
+    }
+    if (!active || !position3 || !rotation4) {
+        ReleaseVrCameraAuthority(true);
+        return;
+    }
+
+    uint64_t activeId = 0;
+    uint64_t pendingId = 0;
+    void* prevCam = nullptr;
+    {
+        std::lock_guard lock(vrAuthorityMutex);
+        activeId = vrAuthorityLeaseId;
+        pendingId = vrAuthorityPendingLeaseId;
+        prevCam = vrAuthorityLastCamera;
+    }
+
+    if (pendingId != 0 && cameraAuthority.getLeaseState) {
+        uint32_t state = GAKU_CAMERA_LEASE_NONE;
+        uint64_t epoch = 0;
+        if (cameraAuthority.getLeaseState(cameraAuthority.context, pendingId, &state, &epoch) == GAKU_OK) {
+            if (state == GAKU_CAMERA_LEASE_ACTIVE) {
+                std::lock_guard lock(vrAuthorityMutex);
+                vrAuthorityLeaseId = pendingId;
+                vrAuthorityPendingLeaseId = 0;
+                vrAuthorityLeaseState = GAKU_CAMERA_LEASE_ACTIVE;
+                activeId = pendingId;
+                pendingId = 0;
+            } else if (state != GAKU_CAMERA_LEASE_PENDING) {
+                std::lock_guard lock(vrAuthorityMutex);
+                vrAuthorityPendingLeaseId = 0;
+                pendingId = 0;
+            }
+        }
+    }
+
+    const bool cameraChanged = outputCamera != nullptr && prevCam != nullptr && prevCam != outputCamera;
+    if ((activeId == 0 && pendingId == 0) || cameraChanged) {
+        constexpr uint32_t kMask = GAKU_CAMERA_RES_POSE | GAKU_CAMERA_RES_CINEMACHINE;
+        uint64_t leaseId = 0;
+        uint32_t leaseState = GAKU_CAMERA_LEASE_NONE;
+        uint64_t epoch = 0;
+        auto st = cameraAuthority.acquireLease(
+            cameraAuthority.context, outputCamera, kMask,
+            GAKU_CAMERA_ACQUIRE_REQUEST_HANDOFF, &leaseId, &leaseState, &epoch);
+        if (st == GAKU_E_CAMERA_NO_PROVIDER) {
+            st = cameraAuthority.acquireLease(
+                cameraAuthority.context, outputCamera, kMask,
+                GAKU_CAMERA_ACQUIRE_FORCE_PREEMPT, &leaseId, &leaseState, &epoch);
+        }
+        if (st != GAKU_OK || leaseId == 0) {
+            return;
+        }
+        std::lock_guard lock(vrAuthorityMutex);
+        vrAuthorityLastCamera = outputCamera;
+        vrAuthorityLeaseState = leaseState;
+        if (leaseState == GAKU_CAMERA_LEASE_ACTIVE) {
+            vrAuthorityLeaseId = leaseId;
+            vrAuthorityPendingLeaseId = 0;
+            activeId = leaseId;
+        } else if (leaseState == GAKU_CAMERA_LEASE_PENDING) {
+            vrAuthorityPendingLeaseId = leaseId;
+        }
+    }
+
+    if (activeId == 0) return;
+
+    const float qx = rotation4[0];
+    const float qy = rotation4[1];
+    const float qz = rotation4[2];
+    const float qw = rotation4[3];
+    const float normSq = qx * qx + qy * qy + qz * qz + qw * qw;
+    if (!std::isfinite(position3[0]) || !std::isfinite(position3[1]) || !std::isfinite(position3[2]) ||
+        !std::isfinite(normSq) || normSq < 1.0e-8F) {
+        return;
+    }
+    const float invNorm = 1.0F / std::sqrt(normSq);
+
+    GakuCameraDesiredStateV1 desired{};
+    desired.abiVersion = GAKU_CAMERA_AUTHORITY_VERSION;
+    desired.structSize = sizeof(desired);
+    desired.resourceMask = GAKU_CAMERA_RES_POSE;
+    desired.suppressMask = GAKU_CAMERA_RES_CINEMACHINE;
+    desired.position[0] = position3[0];
+    desired.position[1] = position3[1];
+    desired.position[2] = position3[2];
+    desired.rotation[0] = qx * invNorm;
+    desired.rotation[1] = qy * invNorm;
+    desired.rotation[2] = qz * invNorm;
+    desired.rotation[3] = qw * invNorm;
+
+    const auto submitStatus = cameraAuthority.submitState(cameraAuthority.context, activeId, &desired);
+    if (submitStatus != GAKU_OK) {
+        std::lock_guard lock(vrAuthorityMutex);
+        if (vrAuthorityLeaseId == activeId) {
+            vrAuthorityLeaseId = 0;
+            vrAuthorityLeaseState = GAKU_CAMERA_LEASE_NONE;
+            vrAuthorityLastCamera = nullptr;
+        }
+    }
+}
+
 bool UseSharedCameraTarget(uint32_t kind, void* resolvedTarget) {
     if (!sharedCameraSelected) return false;
     if (kind >= GAKULOCALIFY_CAMERA_RENDER_COUNT) return true;
@@ -286,6 +473,13 @@ void CloseUnityAdmission() noexcept {
     cameraBeginProvider.Close();
     unityAccepting.store(false, std::memory_order_release);
     unityReady.store(false, std::memory_order_release);
+    if (cameraAuthorityRegistered.load(std::memory_order_acquire)) {
+        ReleaseVrCameraAuthority(true);
+        if (cameraAuthorityRegistered.exchange(false, std::memory_order_acq_rel) &&
+            cameraAuthority.unregisterProvider) {
+            try { (void)cameraAuthority.unregisterProvider(cameraAuthority.context); } catch (...) {}
+        }
+    }
     if (renderCoordValid && renderCoord.unregisterCameraRole) {
         std::vector<void*> toRemove;
         {

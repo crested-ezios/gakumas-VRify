@@ -80,7 +80,7 @@ namespace I18nData {
         { "vr_menu_tab_camera", "相機" },
         { "vr_menu_tab_experimental", "實驗性功能" },
         { "vr_menu_freecam_mode", "自由相機模式" },
-        { "vr_menu_freecam_mode_help", "與 X 鍵的模式切換順序相同。跟隨／第一人稱需要場景中有角色。第一人稱僅在下方啟用後才會出現。" },
+        { "vr_menu_freecam_mode_help", "與 X 鍵的模式切換順序相同。「關」使用原生或 GakuMotion 運鏡；切換至自由／跟隨／第一人稱時將暫時讓出 GakuMotion 鏡頭控制權。跟隨／第一人稱需要場景中有角色。第一人稱僅在下方啟用後才會出現。" },
         { "vr_freecam_mode_off", "關" },
         { "vr_freecam_mode_free", "自由" },
         { "vr_freecam_mode_follow", "跟隨" },

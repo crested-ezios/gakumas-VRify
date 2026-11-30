@@ -1,15 +1,23 @@
 // VR-owned integration, included by the patched upstream Hook translation unit.
-    void BeforeCameraState(void* self, void* state) {
+    void BeforeCameraStateWithBase(
+        void* self,
+        void* state,
+        const float* effectivePos,
+        const float* effectiveRot,
+        const float* effectiveFov) {
         #ifdef GAKU_VRIFY_HOSTED
         if (!IsVrUnityRuntimeEnabled()) return;
         #endif
         PendingCinemachineObservation cameraObservation{};
         try {
             cameraObservation = CaptureCinemachinePose(self, state);
-            ApplyVrHeadPose(self, state);
+            ApplyVrHeadPose(self, state, effectivePos, effectiveRot, effectiveFov);
         } catch (...) {
             ReportVrUnityHookException();
         }
+    }
+    void BeforeCameraState(void* self, void* state) {
+        BeforeCameraStateWithBase(self, state, nullptr, nullptr, nullptr);
     }
     void AfterCameraState(void* self) {
         #ifdef GAKU_VRIFY_HOSTED

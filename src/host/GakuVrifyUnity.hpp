@@ -29,6 +29,12 @@ bool UseRenderCoordPushState() noexcept;
 bool UseRenderCoordCameraEvents() noexcept;
 void RegisterCameraRole(void* camera, uint32_t role) noexcept;
 void UnregisterCameraRole(void* camera) noexcept;
+void SyncVrCameraAuthority(
+    bool active,
+    void* outputCamera,
+    const float* position3,
+    const float* rotation4) noexcept;
+void ReleaseVrCameraAuthority(bool restoreNative) noexcept;
 #endif
 // Closing this process-lifetime admission prevents new Unity-side VR work.
 // It does not wait for callbacks that already passed their admission check.

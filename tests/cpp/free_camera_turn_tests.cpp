@@ -198,6 +198,56 @@ void TestHeadPivotPreservation() {
     ExpectNear(newDist, initialDist, 0.01F, "Pivot around user's head preserves radius");
 }
 
+void TestXButtonOffToFreeHandoffSeeding() {
+    VrFreeCameraRig rig;
+    VrFreeCameraCommands commands;
+    commands.dtSeconds = 0.016F;
+    VrFreeCameraAnchor anchor{};
+
+    const float yaw45Rad = 45.0F * kPi / 180.0F;
+    const Pose motionPoseA{
+        {-10.8F, 1.3F, 14.4F},
+        {0.0F, std::sin(yaw45Rad * 0.5F), 0.0F, std::cos(yaw45Rad * 0.5F)}};
+
+    auto result = rig.Update(commands, anchor, motionPoseA, false, {});
+    Expect(result.mode == VrFreeCameraMode::Off && !result.poseValid,
+           "Off mode leaves Base Camera authority untouched");
+
+    commands.modePresses = 1;
+    result = rig.Update(commands, anchor, motionPoseA, false, {});
+    commands.modePresses = 0;
+    Expect(result.mode == VrFreeCameraMode::Free && result.poseValid,
+           "X press enters Free mode with valid rig pose");
+    ExpectNear(result.rigPose.position.x, motionPoseA.position.x, 1e-4F,
+               "Free mode seeds X from Base Camera handoff pose");
+    ExpectNear(result.rigPose.position.z, motionPoseA.position.z, 1e-4F,
+               "Free mode seeds Z from Base Camera handoff pose");
+    ExpectNear(ExtractYawDegrees(result.rigPose), 45.0F, 0.1F,
+               "Free mode seeds yaw from Base Camera handoff pose");
+
+    // Move away in Free mode, return to Off, then re-enter Free from a new VMD pose.
+    commands.leftStickY = 1.0F;
+    result = rig.Update(commands, anchor, motionPoseA, false, {});
+    commands.leftStickY = 0.0F;
+
+    commands.hasModeRequest = true;
+    commands.modeRequest = VrFreeCameraMode::Off;
+    result = rig.Update(commands, anchor, motionPoseA, false, {});
+    commands.hasModeRequest = false;
+    Expect(result.mode == VrFreeCameraMode::Off && !result.poseValid,
+           "Returning to Off releases rig pose back to Base Camera");
+
+    const Pose motionPoseB{{2.5F, 1.6F, -3.2F}, {0.0F, 0.0F, 0.0F, 1.0F}};
+    commands.modePresses = 1;
+    result = rig.Update(commands, anchor, motionPoseB, false, {});
+    Expect(result.mode == VrFreeCameraMode::Free && result.poseValid,
+           "Re-entering Free from Off succeeds");
+    ExpectNear(result.rigPose.position.x, motionPoseB.position.x, 1e-4F,
+               "Re-entering Free re-seeds from updated Base Camera pose");
+    ExpectNear(result.rigPose.position.z, motionPoseB.position.z, 1e-4F,
+               "Re-entering Free re-seeds Z from updated Base Camera pose");
+}
+
 } // namespace
 
 int main() {
@@ -206,6 +256,7 @@ int main() {
     TestSmoothTurnFreeMode();
     TestVerticalDominanceSuppressesSmoothTurn();
     TestHeadPivotPreservation();
+    TestXButtonOffToFreeHandoffSeeding();
     std::cout << "All free camera turn tests passed.\n";
     return 0;
 }

@@ -81,7 +81,7 @@ namespace I18nData {
         { "vr_menu_tab_camera", "Camera" },
         { "vr_menu_tab_experimental", "Experimental" },
         { "vr_menu_freecam_mode", "Free camera mode" },
-        { "vr_menu_freecam_mode_help", "Same cycle as the X button. Follow / first person need a character in the scene. First person only appears after it is enabled below." },
+        { "vr_menu_freecam_mode_help", "Same cycle as the X button. Off follows native or GakuMotion camera; switching to Free / Follow / First person temporarily yields GakuMotion camera ownership. Follow / first person need a character in the scene. First person only appears after it is enabled below." },
         { "vr_freecam_mode_off", "Off" },
         { "vr_freecam_mode_free", "Free" },
         { "vr_freecam_mode_follow", "Follow" },

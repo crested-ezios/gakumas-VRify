@@ -80,7 +80,7 @@ namespace I18nData {
         { "vr_menu_tab_camera", "カメラ" },
         { "vr_menu_tab_experimental", "実験機能" },
         { "vr_menu_freecam_mode", "フリーカメラモード" },
-        { "vr_menu_freecam_mode_help", "Xボタンと同じ順序でモードを切り替えます。フォロー／一人称にはシーン内にキャラが必要です。一人称は下で有効にすると表示されます。" },
+        { "vr_menu_freecam_mode_help", "Xボタンと同じ順序でモードを切り替えます。「オフ」では標準または GakuMotion のカメラを使用し、フリー／フォロー／一人称に切り替えると GakuMotion のカメラ制御を一時的に譲ります。フォロー／一人称にはシーン内にキャラが必要です。一人称は下で有効にすると表示されます。" },
         { "vr_freecam_mode_off", "オフ" },
         { "vr_freecam_mode_free", "フリー" },
         { "vr_freecam_mode_follow", "フォロー" },
