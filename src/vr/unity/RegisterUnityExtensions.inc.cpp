@@ -62,8 +62,9 @@
                 cinemachineMethod->args.front()->pType->name.find("CameraState") !=
                     std::string::npos;
             #ifdef GAKU_VRIFY_HOSTED
-            if (!GakumasVR::Hosted::UseSharedCameraTarget(GAKULOCALIFY_CAMERA_RENDER_PUSH,
-                cinemachineShape ? cinemachineMethod->function : nullptr))
+            if (!GakumasVR::Hosted::UseRenderCoordPushState() &&
+                !GakumasVR::Hosted::UseSharedCameraTarget(GAKULOCALIFY_CAMERA_RENDER_PUSH,
+                    cinemachineShape ? cinemachineMethod->function : nullptr))
             #endif
             {
                 ADD_HOOK(CinemachineBrain_PushStateToUnityCamera,
@@ -232,21 +233,29 @@
             const auto* beginCameraRenderingMethod = Il2cppUtils::GetMethod(
                 "UnityEngine.CoreModule.dll", "UnityEngine.Rendering",
                 "RenderPipeline", "BeginCameraRendering");
-            ADD_HOOK(
-                BeginCameraRendering,
-                cameraRenderingShape(beginCameraRenderingMethod)
-                    ? beginCameraRenderingMethod->function
-                    : nullptr);
+#ifdef GAKU_VRIFY_HOSTED
+            if (!GakumasVR::Hosted::UseRenderCoordCameraEvents())
+#endif
+            {
+                ADD_HOOK(
+                    BeginCameraRendering,
+                    cameraRenderingShape(beginCameraRenderingMethod)
+                        ? beginCameraRenderingMethod->function
+                        : nullptr);
+            }
 #ifdef GAKU_VRIFY_HOSTED
             GakumasVR::Hosted::cameraBeginProvider.SetTarget(0,
-                BeginCameraRendering_Orig ? beginCameraRenderingMethod->function : nullptr);
+                (BeginCameraRendering_Orig || GakumasVR::Hosted::UseRenderCoordCameraEvents()) &&
+                    cameraRenderingShape(beginCameraRenderingMethod)
+                    ? beginCameraRenderingMethod->function : nullptr);
 #endif
             const auto* endCameraRenderingMethod = Il2cppUtils::GetMethod(
                 "UnityEngine.CoreModule.dll", "UnityEngine.Rendering",
                 "RenderPipeline", "EndCameraRendering");
             #ifdef GAKU_VRIFY_HOSTED
-            if (!GakumasVR::Hosted::UseSharedCameraTarget(GAKULOCALIFY_CAMERA_RENDER_END,
-                cameraRenderingShape(endCameraRenderingMethod) ? endCameraRenderingMethod->function : nullptr))
+            if (!GakumasVR::Hosted::UseRenderCoordCameraEvents() &&
+                !GakumasVR::Hosted::UseSharedCameraTarget(GAKULOCALIFY_CAMERA_RENDER_END,
+                    cameraRenderingShape(endCameraRenderingMethod) ? endCameraRenderingMethod->function : nullptr))
             #endif
             {
                 ADD_HOOK(EndCameraRendering,
@@ -261,7 +270,7 @@
             const bool aliasedBegin = BeginCameraRendering_Orig && beginCameraRenderingMethod &&
                 beginCameraRenderingManagerMethod && cameraRenderingShape(beginCameraRenderingManagerMethod) &&
                 beginCameraRenderingMethod->function == beginCameraRenderingManagerMethod->function;
-            if (!aliasedBegin)
+            if (!GakumasVR::Hosted::UseRenderCoordCameraEvents() && !aliasedBegin)
 #endif
             {
                 ADD_HOOK(BeginCameraRenderingManager,
@@ -270,7 +279,8 @@
             }
 #ifdef GAKU_VRIFY_HOSTED
             GakumasVR::Hosted::cameraBeginProvider.SetTarget(1,
-                (BeginCameraRenderingManager_Orig || aliasedBegin)
+                (BeginCameraRenderingManager_Orig || aliasedBegin || GakumasVR::Hosted::UseRenderCoordCameraEvents()) &&
+                    cameraRenderingShape(beginCameraRenderingManagerMethod)
                     ? beginCameraRenderingManagerMethod->function : nullptr);
 #endif
 
@@ -294,9 +304,14 @@
                 doRenderLoopMethod->args[2] != nullptr &&
                 doRenderLoopMethod->args[2]->pType != nullptr &&
                 doRenderLoopMethod->args[2]->pType->name == "UnityEngine.Object";
-            ADD_HOOK(
-                DoRenderLoopInternal,
-                doRenderLoopShape ? doRenderLoopMethod->function : nullptr);
+#ifdef GAKU_VRIFY_HOSTED
+            if (!GakumasVR::Hosted::HostRenderFrameConnected())
+#endif
+            {
+                ADD_HOOK(
+                    DoRenderLoopInternal,
+                    doRenderLoopShape ? doRenderLoopMethod->function : nullptr);
+            }
 
 
 
@@ -1118,6 +1133,7 @@
                 CinemachineBrain_PushStateToUnityCamera_Orig != nullptr
                 #ifdef GAKU_VRIFY_HOSTED
                 || GakumasVR::Hosted::SharedCameraTargetReady(GAKULOCALIFY_CAMERA_RENDER_PUSH)
+                || GakumasVR::Hosted::UseRenderCoordPushState()
                 #endif
                 ,
                 std::memory_order_relaxed);
@@ -1125,11 +1141,16 @@
                 EndCameraRendering_Orig != nullptr
                 #ifdef GAKU_VRIFY_HOSTED
                 || GakumasVR::Hosted::SharedCameraTargetReady(GAKULOCALIFY_CAMERA_RENDER_END)
+                || GakumasVR::Hosted::UseRenderCoordCameraEvents()
                 #endif
                 ,
                 std::memory_order_relaxed);
             unityRenderPipelineGuardReady.store(
-                DoRenderLoopInternal_Orig != nullptr,
+                DoRenderLoopInternal_Orig != nullptr
+                #ifdef GAKU_VRIFY_HOSTED
+                || GakumasVR::Hosted::HostRenderFrameConnected()
+                #endif
+                ,
                 std::memory_order_release);
             unityCameraDiagnosticHooksConfigured.store(true, std::memory_order_release);
             EnsureUnityCameraDiagnosticMarker();

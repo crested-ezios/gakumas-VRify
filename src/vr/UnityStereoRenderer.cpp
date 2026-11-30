@@ -21,6 +21,10 @@
 #include "DiscoveryNativeQuery.hpp"
 #include "../deps/UnityResolve/UnityResolve.hpp"
 #include "../hooks/HookManager.hpp"
+#ifdef GAKU_VRIFY_HOSTED
+#include "host/GakuVrifyUnity.hpp"
+#include "GakuRenderCoordination.h"
+#endif
 
 #include <Windows.h>
 #include <d3d11.h>
@@ -2829,6 +2833,11 @@ bool UnityStereoRenderer::EnsureCamera(std::size_t eye) noexcept {
     if (eyeCameraHandles_[eye] == nullptr) {
         return FailStage("resources.camera-gchandle", eye);
     }
+#ifdef GAKU_VRIFY_HOSTED
+    GakumasVR::Hosted::RegisterCameraRole(
+        eyeCameras_[eye],
+        eye == 0U ? GAKU_CAMERA_ROLE_XR_EYE_LEFT : GAKU_CAMERA_ROLE_XR_EYE_RIGHT);
+#endif
     Log("[VR][stereo] CALL_OK stage=resources.camera-root eye=" +
         std::string(eyeName));
     cameraEnabled_[eye] = true;

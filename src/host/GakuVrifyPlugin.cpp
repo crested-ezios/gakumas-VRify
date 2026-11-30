@@ -1,5 +1,6 @@
 #include "GakuPlugin.h"
 #include "GakuPaths.h"
+#include "GakuSharedHooks.h"
 #include "GakuVrifyService.h"
 #include "GakuVrifyDiagnostics.h"
 #include "GakuVrifyUnity.hpp"
@@ -240,8 +241,15 @@ GakuStatus Activate(const GakuHostApi* host, void** state) noexcept {
         GakumasLocal::Config::vrRuntimeStartupEnabled = GakumasLocal::Config::vrEnabled;
         GakumasLocal::Config::vrDiagnosticsStartupEnabled =
             GakumasLocal::Config::vrEnabled && GakumasLocal::Config::vrDiagnosticsEnabled;
+        if (GakumasLocal::Config::vrRuntimeStartupEnabled && !GakumasLocal::Config::vrNativeOnly) {
+            GakumasVR::Hosted::PrewarmRenderCoordinationHost();
+        }
 
         if (!GakumasVR::Hooks::BindHost(hooks, logService)) return GAKU_E_UNAVAILABLE;
+        GakuSharedHooksV1 sharedHooks{};
+        if (Query(host, GAKU_SERVICE_SHARED_HOOKS, sharedHooks) == GAKU_OK) {
+            (void)GakumasVR::Hooks::BindSharedHooks(sharedHooks);
+        }
         const GakuVrifyService service{GAKU_VRIFY_SERVICE_VERSION, sizeof(GakuVrifyService),
             IsVrActive, IsLiveGazeActive};
         status = host->registerService(host->hostContext, GAKU_VRIFY_SERVICE, sizeof(service), &service);

@@ -9,10 +9,13 @@ namespace {
 std::mutex mutex;
 GakuHookService service{};
 GakuLogService logger{};
+GakuSharedHooksV1 sharedService{};
 std::atomic<bool> bound{false};
+std::atomic<bool> sharedBound{false};
 std::atomic<GakuStatus> lastStatus{GAKU_E_UNAVAILABLE};
 std::atomic<GakuStatus> firstFailure{GAKU_OK};
 std::vector<void*> targets;
+std::vector<void*> sharedSwapChainTargets;
 }
 
 bool BindHost(const GakuHookService& hooks, const GakuLogService& log) {
@@ -28,6 +31,17 @@ bool BindHost(const GakuHookService& hooks, const GakuLogService& log) {
     return true;
 }
 
+bool BindSharedHooks(const GakuSharedHooksV1& sharedHooks) {
+    std::lock_guard lock(mutex);
+    if (sharedBound.load() || sharedHooks.abiVersion != GAKU_SHARED_HOOKS_VERSION ||
+        sharedHooks.structSize < sizeof(GakuSharedHooksV1) || !sharedHooks.context ||
+        !sharedHooks.acquireSwapChain || !sharedHooks.releaseSwapChain)
+        return false;
+    sharedService = sharedHooks;
+    sharedBound.store(true, std::memory_order_release);
+    return true;
+}
+
 bool Initialize() { return IsInitialized(); }
 bool IsInitialized() { return bound.load(std::memory_order_acquire); }
 GakuStatus LastHostStatus() noexcept { return lastStatus.load(); }
@@ -38,6 +52,32 @@ bool CreateAndEnableBatch(const Request* requests, std::size_t count) {
     if (!bound.load()) { lastStatus.store(GAKU_E_SHUTTING_DOWN); return false; }
     if (!requests || count == 0 || count > 256) {
         lastStatus.store(GAKU_E_INVALID_ARGUMENT); return false;
+    }
+    if (count == 1 && sharedBound.load(std::memory_order_acquire) && sharedService.acquireSwapChain &&
+        requests[0].target && requests[0].detour && requests[0].original) {
+        const auto swapResult = sharedService.acquireSwapChain(
+            sharedService.context, requests[0].target, requests[0].detour, requests[0].original,
+            GAKU_SHARED_SWAPCHAIN_DEFAULT);
+        if (swapResult == GAKU_OK) {
+            bool seen = false;
+            for (auto* target : sharedSwapChainTargets) if (target == requests[0].target) { seen = true; break; }
+            if (!seen) sharedSwapChainTargets.push_back(requests[0].target);
+            lastStatus.store(GAKU_OK);
+            return true;
+        }
+        if (swapResult != GAKU_E_UNAVAILABLE) {
+            lastStatus.store(swapResult);
+            GakuStatus success = GAKU_OK;
+            firstFailure.compare_exchange_strong(success, swapResult);
+            if (logger.write) {
+                char message[320];
+                std::snprintf(message, sizeof(message),
+                    "VRify shared swapchain hook failed: status=%d name=%s target=%p",
+                    swapResult, requests[0].name ? requests[0].name : "unnamed", requests[0].target);
+                logger.write(logger.context, GAKU_LOG_ERROR, message);
+            }
+            return false;
+        }
     }
     std::vector<GakuHookRequest> batch;
     batch.reserve(count);
@@ -79,6 +119,12 @@ bool CreateAndEnable(void* target, void* detour, void** original, const char* na
 
 void Shutdown() {
     std::lock_guard lock(mutex);
+    if (sharedBound.exchange(false)) {
+        for (auto it = sharedSwapChainTargets.rbegin(); it != sharedSwapChainTargets.rend(); ++it)
+            sharedService.releaseSwapChain(sharedService.context, *it);
+        sharedSwapChainTargets.clear();
+        sharedService = {};
+    }
     if (!bound.exchange(false)) return;
     for (auto it = targets.rbegin(); it != targets.rend(); ++it)
         service.release(service.context, *it);

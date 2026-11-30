@@ -45,16 +45,11 @@
         RenderObjectsPass_Execute_Orig(self, context, renderingData, method);
     }
 
-    DEFINE_HOOK(void, DoRenderLoopInternal,
-                (void* pipelineAsset, std::intptr_t loopPtr,
-                 void* renderRequest, void* method)) {
-        const auto perfSink = [](std::string_view line) noexcept { WriteUnityCameraDiagnosticEvent(line); };
-        VR_PERF_SCOPE(whole, "unity.render-hook", perfSink);
-        VR_PERF_SCOPE(before, "unity.before-srp", perfSink);
-        const bool outerNormalLoop = renderRequest == nullptr &&
-            unityRenderLoopDepth == 0U;
+    void BeforeRenderLoopBody(bool outerNormalLoop, std::intptr_t loopPtr) {
         ++unityRenderLoopDepth;
 #ifdef GKMS_WINDOWS
+        const auto perfSink = [](std::string_view line) noexcept { WriteUnityCameraDiagnosticEvent(line); };
+        VR_PERF_SCOPE(before, "unity.before-srp", perfSink);
         if (outerNormalLoop && IsVrUnityRuntimeEnabled()) {
             gakumas::vr::TickLiveGaze();
             gakumas::vr::TickFollowCostumeHandover();
@@ -85,22 +80,19 @@
                 ReportVrUnityHookException();
             }
         }
-#endif
         before.Stop();
-        static thread_local gakumas::vr::perf::Accumulator renderTiming;
-        gakumas::vr::perf::Scope renderScope(renderTiming,
-            Config::vrDiagnosticsStartupEnabled && outerNormalLoop,
-            "unity.render-loop-original",
-            [](std::string_view line) noexcept { WriteUnityCameraDiagnosticEvent(line); });
-        DoRenderLoopInternal_Orig(pipelineAsset, loopPtr, renderRequest, method);
-        renderScope.Stop();
-#ifdef GKMS_WINDOWS
-
+#else
+        (void)outerNormalLoop;
+        (void)loopPtr;
 #endif
+    }
+
+    void AfterRenderLoopBody(bool outerNormalLoop) {
         if (unityRenderLoopDepth != 0U) {
             --unityRenderLoopDepth;
         }
 #ifdef GKMS_WINDOWS
+        const auto perfSink = [](std::string_view line) noexcept { WriteUnityCameraDiagnosticEvent(line); };
         // This is the first hook point after Unity has returned from the whole
         // top-level SRP render loop. Unlike EndContextRendering, managed camera
         // mutation and native texture access are no longer inside an SRP callback.
@@ -117,5 +109,37 @@
                 ReportVrUnityHookException();
             }
         }
+#else
+        (void)outerNormalLoop;
 #endif
+    }
+
+#ifdef GAKU_VRIFY_HOSTED
+    void BeforeHostedRenderLoop(bool isNormalOuterFrame) {
+        if (!IsVrUnityRuntimeEnabled()) return;
+        const bool outerNormalLoop = isNormalOuterFrame && unityRenderLoopDepth == 0U;
+        BeforeRenderLoopBody(outerNormalLoop, 0);
+    }
+
+    void AfterHostedRenderLoop(bool isNormalOuterFrame) {
+        AfterRenderLoopBody(isNormalOuterFrame && IsVrUnityRuntimeEnabled());
+    }
+#endif
+
+    DEFINE_HOOK(void, DoRenderLoopInternal,
+                (void* pipelineAsset, std::intptr_t loopPtr,
+                 void* renderRequest, void* method)) {
+        const auto perfSink = [](std::string_view line) noexcept { WriteUnityCameraDiagnosticEvent(line); };
+        VR_PERF_SCOPE(whole, "unity.render-hook", perfSink);
+        const bool outerNormalLoop = renderRequest == nullptr &&
+            unityRenderLoopDepth == 0U;
+        BeforeRenderLoopBody(outerNormalLoop, loopPtr);
+        static thread_local gakumas::vr::perf::Accumulator renderTiming;
+        gakumas::vr::perf::Scope renderScope(renderTiming,
+            Config::vrDiagnosticsStartupEnabled && outerNormalLoop,
+            "unity.render-loop-original",
+            [](std::string_view line) noexcept { WriteUnityCameraDiagnosticEvent(line); });
+        DoRenderLoopInternal_Orig(pipelineAsset, loopPtr, renderRequest, method);
+        renderScope.Stop();
+        AfterRenderLoopBody(outerNormalLoop);
     }

@@ -16,7 +16,7 @@
         }
     }
 
-    DEFINE_HOOK(void, BeginCameraRendering, (void* ctx, void* camera, void* method)) {
+    void BeforeBeginCamera(void* camera) {
 #ifdef GKMS_WINDOWS
         try {
             unityStereoRenderer.OnBeginCamera(camera);
@@ -33,7 +33,13 @@
         } catch (...) {
             ReportVrUnityHookException();
         }
+#else
+        (void)camera;
 #endif
+    }
+
+    DEFINE_HOOK(void, BeginCameraRendering, (void* ctx, void* camera, void* method)) {
+        BeforeBeginCamera(camera);
         BeginCameraRendering_Orig(ctx, camera, method);
 #ifdef GAKU_VRIFY_HOSTED
         GakumasVR::Hosted::cameraBeginProvider.Dispatch(camera, unityStereoRenderer.IsEyeCamera(camera));
@@ -41,23 +47,7 @@
     }
 
     DEFINE_HOOK(void, BeginCameraRenderingManager, (void* ctx, void* camera, void* method)) {
-#ifdef GKMS_WINDOWS
-        try {
-            unityStereoRenderer.OnBeginCamera(camera);
-            if (gakumas::vr::LiveSourcePhotoProtectionActive()) {
-                SetFpHeadColorSkip(
-                    unityStereoRenderer.IsEyeCamera(camera) &&
-                        gakumas::vr::camera::IsVrFreeCameraFirstPerson(),
-                    "auto-photo-camera-begin");
-            }
-            if (std::string_view(unityStereoRenderer.ClassifyCamera(camera)) ==
-                "left") {
-                ResetActorShadowLeftReuse();
-            }
-        } catch (...) {
-            ReportVrUnityHookException();
-        }
-#endif
+        BeforeBeginCamera(camera);
         BeginCameraRenderingManager_Orig(ctx, camera, method);
 #ifdef GAKU_VRIFY_HOSTED
         GakumasVR::Hosted::cameraBeginProvider.Dispatch(camera, unityStereoRenderer.IsEyeCamera(camera));

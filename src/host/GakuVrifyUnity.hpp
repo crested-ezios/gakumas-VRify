@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #ifdef GAKU_VRIFY_HOSTED
 #include "GakuLocalifyCameraRender.h"
 #include "CameraBeginProvider.hpp"
@@ -16,9 +17,18 @@ bool InitializeUnity();
 // An incompatible provider or non-null mismatch never falls through to a
 // competing detour acquisition.
 void ConfigureSharedCameraHost(const GakuHostApi* host) noexcept;
+void PrewarmRenderCoordinationHost() noexcept;
 bool UseSharedCameraTarget(uint32_t kind, void* resolvedTarget);
 bool ConnectSharedCameraRender();
 bool SharedCameraTargetReady(uint32_t kind) noexcept;
+
+// GakuLoader-API RenderFrame & RenderCoordination (3-layer cooperation).
+bool UseHostRenderFrame();
+bool HostRenderFrameConnected() noexcept;
+bool UseRenderCoordPushState() noexcept;
+bool UseRenderCoordCameraEvents() noexcept;
+void RegisterCameraRole(void* camera, uint32_t role) noexcept;
+void UnregisterCameraRole(void* camera) noexcept;
 #endif
 // Closing this process-lifetime admission prevents new Unity-side VR work.
 // It does not wait for callbacks that already passed their admission check.

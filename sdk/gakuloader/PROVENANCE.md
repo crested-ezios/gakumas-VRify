@@ -1,27 +1,16 @@
 # GakuLoader consumer SDK
 
-`GakuPlugin.h` is the unmodified 298-line C ABI header from GakuLoader
-`include/GakuPlugin.h`. Source checkpoint:
-`ed5ad70819907c0a0f5acc25e804b0aea205fa57`, using its canonical LF Git blob.
+Vendored from `GakuLoader-API` (`0.1.0` Developer Preview + Experimental `gakuloader.render-coordination`).
+All files below are unmodified canonical LF headers copied from `GakuLoader-API/include/`:
 
-SHA256: `12f4e4db22ff0505990b66cfeaf97b1cae54486c9eb415e7efc3adfd9984867e`.
-Relative to the previously included SDK, it appends two appearance-theme enum
-values and clarifies hotkey identity comments; ABI v1 structures and signatures
-are unchanged.
+- `GakuApiVersion.h`: `e2dd59470e5bff1fdd6297f38e45479ea3dca971036df2dcfb044dedd2dd5e8a`
+- `GakuPlugin.h`: `c54995edc17d0629b092b99cc3a0f5ec9654eaf3a1d7a39caa3fa5892b01d2c3`
+- `GakuPaths.h`: `a42a919c264e1bc61c9f980dc186421fcc429f215525d8d41eab9db34cebd839`
+- `GakuCamera.h`: `f82298dfcd49fc618d85e5eb2073a557498a5a9e303964c4e87645da8009ace3`
+- `GakuCameraAuthority.h`: `6c3fc661b245d7c95315ce476749658dcc411594298edc3bff856a859cb623a1`
+- `GakuSharedHooks.h`: `dd4299e904d498708d79c83fdada4fbfe5652bcc41fc4c89d18f61b104582d8b`
+- `GakuRenderCoordination.h`: `027dc419d67cca103ccbd30495aac1bc05a9654f188a88adfe40e7d6ce4f1a4f`
 
-`GakuPaths.h` is the unmodified optional paths-service declaration from GakuLoader
-checkpoint `ed5ad70819907c0a0f5acc25e804b0aea205fa57`, `include/GakuPaths.h`.
-SHA256: `a1182d4903c642299fe28e3687a46ac23c19dfdb40e47a83e84da7af52865ea3`.
-It is byte-identical to the earlier `0426648` paths header. Paths service v1 adds
-owner-bound UTF-16 Configs/UserData/PluginData/Cache/Logs/Temp roots without changing
-the existing Loader ABI v1. Both public headers are build inputs; running on an
-older host is limited to compatible legacy layouts.
-
-The accompanying LICENSE is the complete original MIT notice, copyright
-2026 GakuLoader Contributors. Retain it with copies of the SDK.
-
-This copy provides only public consumer declarations: types, service tables and
-plugin exports. It does not include the Loader implementation, its host registry,
-hooks, desktop UI implementation, libraries or binary. Plugin builds can use
-this directory directly; `-LoaderSdkDirectory` permits an explicitly selected
-compatible SDK. Runtime installation still requires a matching GakuLoader host.
+The accompanying `LICENSE` is the complete MIT license notice.
+This directory provides only public consumer declarations: types, service tables,
+and plugin exports. Runtime installation requires a matching `GakuLoader` host.
