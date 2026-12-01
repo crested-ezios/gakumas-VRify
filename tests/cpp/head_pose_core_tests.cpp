@@ -433,6 +433,100 @@ void TestTicketAdmissionIgnoresWallClock() {
         "cancelled ticket is rejected");
 }
 
+Quaternion AxisAngleZ(float degrees) {
+    const float halfRadians = degrees * kPi / 360.0F;
+    return {0.0F, 0.0F, std::sin(halfRadians), std::cos(halfRadians)};
+}
+
+void TestRollIsolationComposition() {
+    using gakumas::vr::pose::Multiply;
+    using gakumas::vr::pose::OpenXrToUnity;
+    using gakumas::vr::pose::TryComposeGamePoseRollIsolated;
+    using gakumas::vr::pose::TryDecomposeUnityYawPitchRoll;
+    using gakumas::vr::pose::TryFromYawPitchRoll;
+
+    // 1. Game camera with 30-deg Dutch-angle roll is leveled when stripGameRoll=true.
+    Quaternion gameTilted{};
+    Expect(TryFromYawPitchRoll(0.5F, -0.2F, 30.0F * kPi / 180.0F, gameTilted),
+           "build tilted game camera");
+    const Pose gamePose{{1.0F, 2.0F, 3.0F}, gameTilted};
+    const Pose originNeutral{{}, {}};
+    Pose composed{};
+    Expect(TryComposeGamePoseRollIsolated(gamePose, originNeutral, originNeutral, 1.0F, composed, true),
+           "strip game camera roll");
+    float yaw = 0.0F, pitch = 0.0F, roll = 0.0F;
+    Expect(TryDecomposeUnityYawPitchRoll(composed.orientation, yaw, pitch, roll),
+           "decompose stripped composed pose");
+    ExpectNear(yaw, 0.5F, "stripped pose keeps game yaw");
+    ExpectNear(pitch, -0.2F, "stripped pose keeps game pitch");
+    ExpectNear(roll, 0.0F, "stripped pose removes game roll");
+
+    // 2. Horizontal translation uses leveled game basis (tilted game camera roll
+    //    must not push sideways head motion up/down).
+    const Pose stepRight{{0.5F, 0.0F, 0.0F}, {}};
+    Expect(TryComposeGamePoseRollIsolated(
+               {{0.0F, 0.0F, 0.0F}, AxisAngleZ(45.0F)},
+               originNeutral, stepRight, 1.0F, composed, true),
+           "leveled translation basis");
+    ExpectNear(composed.position.y, 0.0F, "leveled translation keeps Y flat");
+    ExpectNear(composed.position.x, 0.5F, "leveled translation keeps X");
+
+    // 3. Tilted HMD entry origin (15-deg roll) + 60-deg physical yaw produces ~0 roll.
+    Quaternion unityTiltedOrigin{};
+    Expect(TryFromYawPitchRoll(0.0F, 0.0F, 15.0F * kPi / 180.0F, unityTiltedOrigin),
+           "tilted unity origin");
+    Quaternion unityYawedSameTilt{};
+    Expect(TryFromYawPitchRoll(-60.0F * kPi / 180.0F, 0.0F, 15.0F * kPi / 180.0F, unityYawedSameTilt),
+           "yawed unity pose with unchanged entry tilt");
+    // OpenXrToUnity is its own inverse on orientation (-x, -y, z, w).
+    const Pose xrOrigin{{}, OpenXrToUnity({{}, unityTiltedOrigin}).orientation};
+    const Pose xrYawed{{}, OpenXrToUnity({{}, unityYawedSameTilt}).orientation};
+    Expect(TryComposeGamePoseRollIsolated(
+               {{}, {}}, xrOrigin, xrYawed, 1.0F, composed, true),
+           "yaw at tilted origin");
+    Expect(TryDecomposeUnityYawPitchRoll(composed.orientation, yaw, pitch, roll),
+           "decompose tilted origin yaw");
+    ExpectNear(yaw, -60.0F * kPi / 180.0F, "physical yaw preserved");
+    ExpectNear(roll, 0.0F, "no roll leakage from tilted origin yaw");
+
+    // 4. Additional 15-deg physical head tilt after entry produces ~15-deg final roll.
+    Quaternion unityExtraTilt{};
+    Expect(TryFromYawPitchRoll(0.0F, 0.0F, 30.0F * kPi / 180.0F, unityExtraTilt),
+           "unity pose with +15 deg physical roll");
+    const Pose xrExtraTilt{{}, OpenXrToUnity({{}, unityExtraTilt}).orientation};
+    Expect(TryComposeGamePoseRollIsolated(
+               {{}, {}}, xrOrigin, xrExtraTilt, 1.0F, composed, true),
+           "extra physical head tilt");
+    Expect(TryDecomposeUnityYawPitchRoll(composed.orientation, yaw, pitch, roll),
+           "decompose extra physical tilt");
+    ExpectNear(roll, 15.0F * kPi / 180.0F, "physical post-entry roll delta retained");
+
+    // 5. stripGameRoll=false preserves game camera roll (FirstPerson TurnAndTilt).
+    Expect(TryComposeGamePoseRollIsolated(gamePose, originNeutral, originNeutral, 1.0F, composed, false),
+           "preserve game roll when stripGameRoll=false");
+    Expect(TryDecomposeUnityYawPitchRoll(composed.orientation, yaw, pitch, roll),
+           "decompose preserved game roll");
+    ExpectNear(roll, 30.0F * kPi / 180.0F, "game roll preserved when requested");
+
+    // 6. RelativePoseBridge isolates roll when isolateRoll=true.
+    gakumas::vr::pose::RelativePoseBridge isoBridge;
+    gakumas::vr::pose::StereoComposedPose isoOut{};
+    auto s0 = MakeStereoSample(1, 1, 1'000'000LL, {}, xrOrigin.orientation);
+    Expect(isoBridge.UpdateStereo(gamePose, s0, 1'000'000LL, 100'000'000LL, 1.0F, isoOut, nullptr, true, true) ==
+               BridgeUpdateResult::BaselineLatched,
+           "roll-isolated bridge latch");
+    Expect(TryDecomposeUnityYawPitchRoll(isoOut.center.orientation, yaw, pitch, roll),
+           "decompose bridge latch");
+    ExpectNear(roll, 0.0F, "bridge latch strips initial game and origin roll");
+    auto s1 = MakeStereoSample(1, 1, 2'000'000LL, {}, xrYawed.orientation);
+    Expect(isoBridge.UpdateStereo(gamePose, s1, 2'000'000LL, 100'000'000LL, 1.0F, isoOut, nullptr, true, true) ==
+               BridgeUpdateResult::Applied,
+           "roll-isolated bridge yaw apply");
+    Expect(TryDecomposeUnityYawPitchRoll(isoOut.center.orientation, yaw, pitch, roll),
+           "decompose bridge yaw");
+    ExpectNear(roll, 0.0F, "bridge yaw keeps zero roll");
+}
+
 int main() {
     TestCoordinateConversionAndComposition();
     TestOffsetPoseOnLocalX();
@@ -440,6 +534,7 @@ int main() {
     TestRelativeBridgeLifecycleAndCuts();
     TestTicketAdmissionIgnoresWallClock();
     TestProjectionScalarIntrinsics();
+    TestRollIsolationComposition();
     std::cout << "Head-pose core tests passed.\n";
     return 0;
 }

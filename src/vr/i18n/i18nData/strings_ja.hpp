@@ -151,5 +151,7 @@ namespace I18nData {
         { "vr_menu_bloom_follow_source_note", "フリーカメラでは使用できません。" },
         { "vr_menu_source_tiny_note", "2D画面の更新が停止します。" },
         { "vr_menu_fp_follow_note", "回転への追従で酔う場合があります。" },
+        { "vr_menu_roll_isolation", "水平ロール隔離" },
+        { "vr_menu_roll_isolation_help", "ゲームカメラの傾きとVR開始時の頭傾きの残留を除去し、首振り時の水平傾き酔いを防ぎます。開始後の実際の物理的な首傾げのみ残ります。" },
     };
 }

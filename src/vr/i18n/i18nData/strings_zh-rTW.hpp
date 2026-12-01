@@ -151,5 +151,7 @@ namespace I18nData {
         { "vr_menu_bloom_follow_source_note", "不適用於自由相機" },
         { "vr_menu_source_tiny_note", "開啟後停止更新 2D 畫面" },
         { "vr_menu_fp_follow_note", "跟隨角色轉身容易引起暈眩" },
+        { "vr_menu_roll_isolation", "地平線 Roll 隔離" },
+        { "vr_menu_roll_isolation_help", "移除官方鏡頭的側傾與進入 VR 時的初始歪頭殘留，防止轉頭時地平線歪斜暈眩，僅保留進入後的真實物理歪頭動作。" },
     };
 }

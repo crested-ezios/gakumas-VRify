@@ -1595,6 +1595,20 @@ bool PaintVrAaMenu(
             PersistMenuConfig(log, "shade-band-reset");
             log.Write("[VR][menu] reset character shade band bias to 0");
         }
+        const bool rollIsoBefore = Config::vrRollIsolation;
+        ToggleRow(
+            ts("vr_menu_roll_isolation"),
+            &Config::vrRollIsolation,
+            true,
+            ts("vr_menu_toggle_on"),
+            ts("vr_menu_toggle_off"));
+        HelpLine(ts("vr_menu_roll_isolation_help"));
+        if (rollIsoBefore != Config::vrRollIsolation) {
+            PersistMenuConfig(log, "roll-isolation");
+            log.Write(
+                std::string("[VR][menu] roll isolation=") +
+                (Config::vrRollIsolation ? "1" : "0"));
+        }
     }
 
     ImGui::SetCursorScreenPos(ImVec2(g_gridX, g_gridY + (g_gridRight ? g_gridPendingHeight : 0)));
@@ -1704,6 +1718,7 @@ bool PaintVrAaMenu(
             Config::vrEyeShadeBandBias = 0.0F;
             Config::vrHideUiTextureOverlay = true;
             Config::vrHandGlowSticks = false;
+            Config::vrRollIsolation = true;
             output.requestRenderScale = true;
             output.renderScale = Config::vrStereoRenderScale;
             PersistMenuConfig(log, "restore");

@@ -1,9 +1,23 @@
 #include "PoseMath.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace gakumas::vr::pose {
 namespace {
+
+constexpr float kPi = 3.14159265358979323846F;
+constexpr float kMaxPitchRadians = 89.1F * kPi / 180.0F;
+
+[[nodiscard]] float WrapPi(float radians) noexcept {
+    while (radians > kPi) {
+        radians -= 2.0F * kPi;
+    }
+    while (radians < -kPi) {
+        radians += 2.0F * kPi;
+    }
+    return radians;
+}
 
 Vector3 Add(const Vector3& left, const Vector3& right) noexcept {
     return {left.x + right.x, left.y + right.y, left.z + right.z};
@@ -285,6 +299,127 @@ bool TryComposeGamePose(
     }
     const Vector3 cameraLocalOffset = Scale(relativeUnity.position, worldScale);
     const Vector3 worldOffset = Rotate(gameRotation, cameraLocalOffset);
+    composed = {
+        Add(gameRequested.position, worldOffset),
+        composedRotation,
+    };
+    return IsFinite(composed.position) && IsFinite(composed.orientation);
+}
+
+bool TryDecomposeUnityYawPitchRoll(
+    const Quaternion& rotation,
+    float& yawRadians,
+    float& pitchRadians,
+    float& rollRadians) noexcept {
+    Quaternion normalized{};
+    if (!TryNormalize(rotation, normalized)) {
+        return false;
+    }
+    const Vector3 forward = Rotate(normalized, {0.0F, 0.0F, 1.0F});
+    const Vector3 right = Rotate(normalized, {1.0F, 0.0F, 0.0F});
+    const Vector3 up = Rotate(normalized, {0.0F, 1.0F, 0.0F});
+    const float horizontalLength = std::sqrt(
+        forward.x * forward.x + forward.z * forward.z);
+    yawRadians = horizontalLength > 1.0e-4F
+        ? std::atan2(forward.x, forward.z)
+        : std::atan2(-right.z, right.x);
+    pitchRadians = std::atan2(-forward.y, horizontalLength);
+    rollRadians = std::atan2(right.y, up.y);
+    return std::isfinite(yawRadians) && std::isfinite(pitchRadians) &&
+        std::isfinite(rollRadians);
+}
+
+bool TryFromYawPitchRoll(
+    float yawRadians,
+    float pitchRadians,
+    float rollRadians,
+    Quaternion& out) noexcept {
+    if (!std::isfinite(yawRadians) || !std::isfinite(pitchRadians) ||
+        !std::isfinite(rollRadians)) {
+        return false;
+    }
+    const float hy = yawRadians * 0.5F;
+    const float hp = pitchRadians * 0.5F;
+    const float hr = rollRadians * 0.5F;
+    const Quaternion qYaw{0.0F, std::sin(hy), 0.0F, std::cos(hy)};
+    const Quaternion qPitch{std::sin(hp), 0.0F, 0.0F, std::cos(hp)};
+    const Quaternion qRoll{0.0F, 0.0F, std::sin(hr), std::cos(hr)};
+    return TryNormalize(Multiply(Multiply(qYaw, qPitch), qRoll), out);
+}
+
+bool TryComposeGamePoseRollIsolated(
+    const Pose& gameRequested,
+    const Pose& openXrBaseline,
+    const Pose& openXrCurrent,
+    float headTranslationScale,
+    Pose& composed,
+    bool stripGameRoll,
+    float eyeOffsetScale) noexcept {
+    const float resolvedEyeScale =
+        eyeOffsetScale >= 0.0F ? eyeOffsetScale : headTranslationScale;
+    if (!IsFinite(gameRequested.position) || !IsFinite(openXrBaseline.position) ||
+        !IsFinite(openXrCurrent.position) ||
+        !std::isfinite(headTranslationScale) || headTranslationScale < 0.0F ||
+        !std::isfinite(resolvedEyeScale) || resolvedEyeScale < 0.0F) {
+        return false;
+    }
+
+    Quaternion gameRotation{};
+    Quaternion baselineRotation{};
+    Quaternion currentRotation{};
+    if (!TryNormalize(gameRequested.orientation, gameRotation) ||
+        !TryNormalize(openXrBaseline.orientation, baselineRotation) ||
+        !TryNormalize(openXrCurrent.orientation, currentRotation)) {
+        return false;
+    }
+
+    const Pose originUnity = OpenXrToUnity({{}, baselineRotation});
+    const Pose currentUnity = OpenXrToUnity({{}, currentRotation});
+    float originYaw = 0.0F;
+    float originPitch = 0.0F;
+    float originRoll = 0.0F;
+    float currentYaw = 0.0F;
+    float currentPitch = 0.0F;
+    float currentRoll = 0.0F;
+    float gameYaw = 0.0F;
+    float gamePitch = 0.0F;
+    float gameRoll = 0.0F;
+    if (!TryDecomposeUnityYawPitchRoll(
+            originUnity.orientation, originYaw, originPitch, originRoll) ||
+        !TryDecomposeUnityYawPitchRoll(
+            currentUnity.orientation, currentYaw, currentPitch, currentRoll) ||
+        !TryDecomposeUnityYawPitchRoll(
+            gameRotation, gameYaw, gamePitch, gameRoll)) {
+        return false;
+    }
+
+    const float yawDelta = WrapPi(currentYaw - originYaw);
+    const float pitchDelta = currentPitch - originPitch;
+    const float rollDelta = WrapPi(currentRoll - originRoll);
+    const float finalYaw = gameYaw + yawDelta;
+    const float finalPitch = std::clamp(
+        gamePitch + pitchDelta, -kMaxPitchRadians, kMaxPitchRadians);
+    const float finalRoll =
+        stripGameRoll ? rollDelta : WrapPi(gameRoll + rollDelta);
+
+    Quaternion composedRotation{};
+    if (!TryFromYawPitchRoll(finalYaw, finalPitch, finalRoll, composedRotation)) {
+        return false;
+    }
+
+    Quaternion translationBasis = gameRotation;
+    if (stripGameRoll &&
+        !TryFromYawPitchRoll(gameYaw, gamePitch, 0.0F, translationBasis)) {
+        return false;
+    }
+
+    const Quaternion inverseBaseline = Conjugate(baselineRotation);
+    const Vector3 relativeOpenXrPosition = Rotate(
+        inverseBaseline,
+        Subtract(openXrCurrent.position, openXrBaseline.position));
+    const Pose relativeUnity = OpenXrToUnity({relativeOpenXrPosition, {}});
+    const Vector3 cameraLocalOffset = Scale(relativeUnity.position, resolvedEyeScale);
+    const Vector3 worldOffset = Rotate(translationBasis, cameraLocalOffset);
     composed = {
         Add(gameRequested.position, worldOffset),
         composedRotation,

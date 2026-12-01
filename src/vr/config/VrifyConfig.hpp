@@ -39,6 +39,7 @@ namespace GakumasLocal::Config {
     // First camera-write milestone. This composes relative tracked head motion
     // on top of the game's own Cinemachine pose and remains opt-in by default.
     extern bool vrHeadPoseEnabled;
+    extern bool vrRollIsolation;
     extern float vrWorldScale;
     extern bool vrStereoEnabled;
     extern float vrStereoRenderScale;

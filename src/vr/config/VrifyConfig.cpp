@@ -26,6 +26,7 @@ namespace GakumasLocal::Config {
     bool vrEnabled = false;
     bool vrNativeOnly = true;
     bool vrHeadPoseEnabled = false;
+    bool vrRollIsolation = true;
     float vrWorldScale = 1.0F;
     bool vrStereoEnabled = false;
     float vrStereoRenderScale = 1.0F;
@@ -190,6 +191,7 @@ namespace GakumasLocal::Config {
             vrMenuLanguage = kDefaultVrMenuLanguage;
             vrNativeOnly = true;
             vrHeadPoseEnabled = false;
+            vrRollIsolation = true;
             vrWorldScale = 1.0F;
             vrStereoEnabled = false;
             vrStereoRenderScale = 1.0F;
@@ -239,6 +241,7 @@ namespace GakumasLocal::Config {
                 vrNativeOnly = config.at("vrProbeOnly").get<bool>();
             }
             GetVrConfigItem(vrHeadPoseEnabled);
+            GetVrConfigItem(vrRollIsolation);
             GetVrConfigItem(vrWorldScale);
             GetVrConfigItem(vrStereoEnabled);
             GetVrConfigItem(vrStereoRenderScale);
@@ -314,6 +317,7 @@ namespace GakumasLocal::Config {
             SetVrConfigItem(vrMenuLanguage);
             SetVrConfigItem(vrNativeOnly);
             SetVrConfigItem(vrHeadPoseEnabled);
+            SetVrConfigItem(vrRollIsolation);
             SetVrConfigItem(vrWorldScale);
             SetVrConfigItem(vrStereoEnabled);
             SetVrConfigItem(vrStereoRenderScale);

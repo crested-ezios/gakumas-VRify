@@ -1294,6 +1294,12 @@
         }
         gakumas::vr::pose::StereoComposedPose composed{};
         const float worldScale = Config::vrWorldScale;
+        const bool isolateRoll = Config::vrRollIsolation;
+        const bool stripGameRoll = isolateRoll &&
+            !(gakumas::vr::camera::ReadVrFreeCameraMode() ==
+                  gakumas::vr::camera::VrFreeCameraMode::FirstPerson &&
+              Config::vrFpDirectionFollow ==
+                  static_cast<int>(gakumas::vr::camera::VrFpDirectionFollow::TurnAndTilt));
         gakumas::vr::pose::BridgeUpdateResult result;
         {
             std::lock_guard lock(vrHeadPoseBridgeMutex);
@@ -1304,7 +1310,9 @@
                 -1,
                 worldScale,
                 composed,
-                &admission);
+                &admission,
+                isolateRoll,
+                stripGameRoll);
             if (result == gakumas::vr::pose::BridgeUpdateResult::BaselineLatched) {
                 std::ostringstream stream;
                 stream << "[VR][camera] HEAD_POSE_BASELINE_LATCHED session="

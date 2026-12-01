@@ -27,7 +27,9 @@ public:
         std::int64_t maximumAgeNanoseconds,
         float worldScale,
         Pose& composed,
-        const PoseAdmission* admission = nullptr) noexcept;
+        const PoseAdmission* admission = nullptr,
+        bool isolateRoll = false,
+        bool stripGameRoll = true) noexcept;
     [[nodiscard]] BridgeUpdateResult UpdateStereo(
         const Pose& gameRequested,
         const StereoPoseSample& sample,
@@ -35,7 +37,9 @@ public:
         std::int64_t maximumAgeNanoseconds,
         float worldScale,
         StereoComposedPose& composed,
-        const PoseAdmission* admission = nullptr) noexcept;
+        const PoseAdmission* admission = nullptr,
+        bool isolateRoll = false,
+        bool stripGameRoll = true) noexcept;
 
 private:
     bool baselineReady_ = false;

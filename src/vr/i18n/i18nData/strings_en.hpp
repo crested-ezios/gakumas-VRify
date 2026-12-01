@@ -152,5 +152,7 @@ namespace I18nData {
         { "vr_menu_bloom_follow_source_note", "Unavailable with free camera." },
         { "vr_menu_source_tiny_note", "The 2D view stops updating." },
         { "vr_menu_fp_follow_note", "Following rotation may cause motion sickness." },
+        { "vr_menu_roll_isolation", "Horizon roll isolation" },
+        { "vr_menu_roll_isolation_help", "Strips game camera tilt and HMD entry-tilt roll leakage so turning your head keeps the horizon level. Only post-entry physical head tilt remains." },
     };
 }

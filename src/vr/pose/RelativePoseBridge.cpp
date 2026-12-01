@@ -19,7 +19,9 @@ BridgeUpdateResult RelativePoseBridge::Update(
     std::int64_t maximumAgeNanoseconds,
     float worldScale,
     Pose& composed,
-    const PoseAdmission* admission) noexcept {
+    const PoseAdmission* admission,
+    bool isolateRoll,
+    bool stripGameRoll) noexcept {
     StereoComposedPose stereo{};
     const BridgeUpdateResult result = UpdateStereo(
         gameRequested,
@@ -28,7 +30,9 @@ BridgeUpdateResult RelativePoseBridge::Update(
         maximumAgeNanoseconds,
         worldScale,
         stereo,
-        admission);
+        admission,
+        isolateRoll,
+        stripGameRoll);
     composed = stereo.center;
     return result;
 }
@@ -40,7 +44,9 @@ BridgeUpdateResult RelativePoseBridge::UpdateStereo(
     std::int64_t maximumAgeNanoseconds,
     float worldScale,
     StereoComposedPose& composed,
-    const PoseAdmission* admission) noexcept {
+    const PoseAdmission* admission,
+    bool isolateRoll,
+    bool stripGameRoll) noexcept {
     const bool ticketValid = admission != nullptr &&
         SampleMatchesAdmission(sample, *admission);
     const bool timestampValid = admission == nullptr &&
@@ -74,23 +80,22 @@ BridgeUpdateResult RelativePoseBridge::UpdateStereo(
         baselineReferenceSpaceType_ = sample.referenceSpaceType;
     }
 
-    if (!TryComposeGamePose(
-            gameRequested,
-            baseline_,
-            currentCenter,
-            worldScale,
-            composed.center)) {
+    const auto compose = [&](const Pose& openXrPose, Pose& out) noexcept {
+        return isolateRoll
+            ? TryComposeGamePoseRollIsolated(
+                  gameRequested, baseline_, openXrPose, worldScale, out,
+                  stripGameRoll)
+            : TryComposeGamePose(
+                  gameRequested, baseline_, openXrPose, worldScale, out);
+    };
+
+    if (!compose(currentCenter, composed.center)) {
         Reset();
         return BridgeUpdateResult::Unavailable;
     }
 
     for (std::size_t eyeIndex = 0; eyeIndex < composed.eyes.size(); ++eyeIndex) {
-        if (!TryComposeGamePose(
-                gameRequested,
-                baseline_,
-                sample.eyes[eyeIndex].pose,
-                worldScale,
-                composed.eyes[eyeIndex])) {
+        if (!compose(sample.eyes[eyeIndex].pose, composed.eyes[eyeIndex])) {
             Reset();
             return BridgeUpdateResult::Unavailable;
         }

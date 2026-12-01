@@ -6,6 +6,7 @@
     "vrMenuLanguage": 0,
     "vrNativeOnly": false,
     "vrHeadPoseEnabled": true,
+    "vrRollIsolation": true,
     "vrWorldScale": 1.0,
     "vrStereoEnabled": true,
     "vrStereoRenderScale": 1.0,

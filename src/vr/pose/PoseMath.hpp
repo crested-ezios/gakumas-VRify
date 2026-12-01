@@ -70,4 +70,31 @@ struct Pose {
     float worldScale,
     Pose& composed) noexcept;
 
+// Decompose a Unity rotation (+Z forward, +Y up, +X right) into
+// Yaw(around +Y) * Pitch(around local +X) * Roll(around local +Z).
+[[nodiscard]] bool TryDecomposeUnityYawPitchRoll(
+    const Quaternion& rotation,
+    float& yawRadians,
+    float& pitchRadians,
+    float& rollRadians) noexcept;
+
+// Reconstruct a Unity rotation from Yaw(Y) * Pitch(X) * Roll(Z).
+[[nodiscard]] bool TryFromYawPitchRoll(
+    float yawRadians,
+    float pitchRadians,
+    float rollRadians,
+    Quaternion& out) noexcept;
+
+// Roll-isolated pose composition: removes HMD entry-tilt roll leakage (from
+// multiplying raw relative quaternions at a tilted origin) and optionally strips
+// game camera Dutch-angle roll so only post-entry physical head tilt remains.
+[[nodiscard]] bool TryComposeGamePoseRollIsolated(
+    const Pose& gameRequested,
+    const Pose& openXrBaseline,
+    const Pose& openXrCurrent,
+    float headTranslationScale,
+    Pose& composed,
+    bool stripGameRoll = true,
+    float eyeOffsetScale = -1.0F) noexcept;
+
 } // namespace gakumas::vr::pose
