@@ -17,7 +17,7 @@
 
 通用的 `package-plugin.ps1` 仍生成 `gakumas-local` 安装包，`install-plugin.ps1` 也会安装为旧布局。原生迁移工具同样针对旧版 `gakumas-local` 根目录。**请勿将它们作为新根目录的全新安装器。** 通用安装器在无法核验配套提供方时，也会保守地拒绝与 Localify/Motion 混装完整 Unity VR。必须使用配套的完整包，不能仅凭文件名推断兼容性。
 
-既有的专属配置可保留在 `gakumas-vr/config.json` 中继续生效；变更布局前请先备份。[首次使用兼容记录](CONFIG_LAYOUT.md) 与 [布局 v2 迁移记录](CONFIG_MIGRATION_V2.md) 描述的是原旧根目录的工作流，不可视作新根目录的迁移命令。还原程序文件并不等同于反向数据迁移。
+既有的专属配置可保留在 `gakumas-vr/config.json` 中继续生效；变更布局前请先备份。[布局 v2 迁移记录](CONFIG_MIGRATION_V2.md) 描述的是原旧根目录的工作流，不可视作新根目录的迁移命令。还原程序文件并不等同于反向数据迁移。
 
 独立版使用独立的代理与旧版配置，切勿将其 `version.dll` 与 GakuLoader 代理混用。切换版本时，请先关闭游戏，备份两套配置，并显式指定所需的独立版配置；详见 [BUILDING.md](../BUILDING.md#standalone-proxy-workflow)。
 
@@ -53,7 +53,6 @@
 
 历史文档保留各自对应的输入版本记录：
 
-- [初始 DLL 生命周期与门面检查](PLUGIN_VALIDATION.md)
 - [启用无 VR 启动](VRLESS_SMOKE.md)：测试桩元数据/后端控制及锁定的官方 loader，未进行成功的 XR 渲染。
 - [Localify 相机与渲染共存](CAMERA_COEXIST.md)：共享目标加配套构建的头显画面和一次 Motion 播放。
 - [Motion 相机共存](MOTION_CAMERA_COEXIST.md)：无 VR 手动移动与旋转已确认；**VR 激活时 Motion 镜头控制仍为已知问题**。
