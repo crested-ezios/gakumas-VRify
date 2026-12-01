@@ -1,52 +1,52 @@
-# GakuVRify Repository Guide
+# GakuVRify 仓库指南
 
-This repository (`main` branch, single-branch layout in `git-work/GakuVRify`) builds the GakuLoader-hosted `GakuVRify.dll` plugin (default) and the legacy `version.dll` standalone proxy (`-Mode Standalone`).
+本仓库（`main` 分支，位于 `git-work/GakuVRify` 的单分支布局）用于构建基于 GakuLoader 托管的 `GakuVRify.dll` 插件（默认）以及旧版独立代理 `version.dll`（`-Mode Standalone`）。
 
-## Upstream & Source Ownership Boundaries
+## 上游与源码归属边界
 
-- **Pinned upstream**: `upstream.lock.json` pins `gkms-localify-dmm` (`sourceLayout: "checkout"`), fetched into gitignored `.upstream/localify/` by `scripts/fetch-upstream.ps1`.
-- **Staged build tree**: `scripts/source-pipeline.py` (invoked via `scripts/prepare-source.ps1`) unpacks the locked commit into gitignored `build/source/`, applies exact SHA-256 verified patches from `patches/manifest.json`, overlays owned trees (`src/host`, `src/hooks`, `src/vr`, `deps/openxr`), and writes `build/source-receipt.json`.
-- **Do not edit generated/upstream trees**: Never edit `.upstream/localify/` or `build/source/` as maintained sources, never add whole-file `substitutions` in `upstream.lock.json`, and never bypass patch preimage/postimage or ownership checks.
-- **SDK provenance (`sdk/gakuloader/PROVENANCE.md`)**: Vendors 7 unmodified canonical LF headers from `GakuLoader-API/include/` (`GakuApiVersion.h`, `GakuPlugin.h`, `GakuPaths.h`, `GakuCamera.h`, `GakuCameraAuthority.h`, `GakuSharedHooks.h`, `GakuRenderCoordination.h`) under `sdk/gakuloader/LICENSE` (MIT). No private Loader, Localify provider, or Motion implementation belongs in this repository.
+- **固定上游版本**：`upstream.lock.json` 锁定了 `gkms-localify-dmm`（`sourceLayout: "checkout"`），由 `scripts/fetch-upstream.ps1` 拉取到已被 Git 忽略的 `.upstream/localify/`。
+- **暂存构建源码树**：`scripts/source-pipeline.py`（通过 `scripts/prepare-source.ps1` 调用）会将锁定的提交解包到已被 Git 忽略的 `build/source/`，应用来自 `patches/manifest.json` 且经过精确 SHA-256 校验的补丁，覆盖本仓库自研目录树（`src/host`、`src/hooks`、`src/vr`、`deps/openxr`），并写入 `build/source-receipt.json`。
+- **禁止编辑生成树或上游树**：切勿将 `.upstream/localify/` 或 `build/source/` 作为维护源码直接编辑，切勿在 `upstream.lock.json` 中添加整文件 `substitutions`，也切勿绕过补丁的 preimage/postimage 校验或源码归属检查。
+- **SDK 来源溯源（`sdk/gakuloader/PROVENANCE.md`）**：按 `sdk/gakuloader/LICENSE`（MIT 协议）从 `GakuLoader-API/include/` 引入 7 个未修改的规范 LF 头文件（`GakuApiVersion.h`、`GakuPlugin.h`、`GakuPaths.h`、`GakuCamera.h`、`GakuCameraAuthority.h`、`GakuSharedHooks.h`、`GakuRenderCoordination.h`）。本仓库不得包含私有的 Loader、Localify provider 或 Motion 实现。
 
-## GakuLoader v1 Contracts
+## GakuLoader v1 契约
 
-- **Render & camera coordination**: Hosted `GakuVRify.dll` integrates `gakuloader.render-frame` v1, `gakuloader.render-coordination` v1, and `gakuloader.camera` v1, retaining `gakulocalify.camera-render` v1 as fallback when `render-coordination` is absent.
-- **Camera authority (`gakuloader.camera-authority` v1)**: Registers provider ID `gaku.vrify`; requests handoff / acquires base camera authority lease when cycling into VR free-camera mode via the X-button mode cycle, and releases on return to Off or external preemption.
-- **Shared hooks (`gakuloader.shared-hooks` v1)**: Uses `acquireSwapChain` / `releaseSwapChain` for single-target swapchain hook sharing when available, and `acquireBatch` for remaining hooks. No MinHook implementation is linked in Plugin mode.
-- **VRify-published services**: Publishes `gaku.vrify.camera-begin` v1 (for Motion coexistence), `gaku.vrify.service` v1, and `gaku.vrify.diagnostics` v1.
+- **渲染与相机协调**：Hosted 版 `GakuVRify.dll` 集成了 `gakuloader.render-frame` v1、`gakuloader.render-coordination` v1 与 `gakuloader.camera` v1，并在缺失 `render-coordination` 时保留 `gakulocalify.camera-render` v1 作为回退路径。
+- **相机控制权（`gakuloader.camera-authority` v1）**：注册 provider ID `gaku.vrify`；在通过 X 键模式循环切入 VR 自由相机模式时请求交接 / 获取基础相机控制权租约（lease），并在切回 Off 或被外部抢占时释放。
+- **共享 Hook（`gakuloader.shared-hooks` v1）**：在可用时使用 `acquireSwapChain` / `releaseSwapChain` 进行单目标交换链（swapchain）Hook 共享，对其余 Hook 则使用 `acquireBatch`。Plugin 模式下不链接任何 MinHook 实现。
+- **VRify 对外发布的服务**：发布 `gaku.vrify.camera-begin` v1（用于与 Motion 共存）、`gaku.vrify.service` v1 与 `gaku.vrify.diagnostics` v1。
 
-## Build & Verification Commands
+## 构建与验证命令
 
-Requires PowerShell 7 (`pwsh`), Git, Python 3.11+, and Visual Studio C++ x64 toolchain.
+依赖 PowerShell 7（`pwsh`）、Git、Python 3.11+ 与 Visual Studio C++ x64 工具链。
 
-- **Build hosted plugin (default)** -> `build/bin/plugin/x64/Release/GakuVRify.dll`:
+- **构建 Hosted 插件（默认）** -> `build/bin/plugin/x64/Release/GakuVRify.dll`：
   ```powershell
   ./build.ps1 -Mode Plugin -Configuration Release
   ```
-  (Supports `-Offline`, `-LoaderSdkDirectory`, `-CompilerProcesses`, `-CompilerVersion`, `-DependencyCompilerVersion`.)
-- **Build standalone proxy** -> `build/bin/x64/Release/version.dll`:
+  （支持 `-Offline`、`-LoaderSdkDirectory`、`-CompilerProcesses`、`-CompilerVersion`、`-DependencyCompilerVersion`。）
+- **构建独立代理（Standalone）** -> `build/bin/x64/Release/version.dll`：
   ```powershell
   ./build.ps1 -Mode Standalone -Configuration Release
   ```
-- **Source ownership & upstream boundary checks**:
+- **源码归属与上游边界检查**：
   ```powershell
   python scripts/check-source-ownership.py
   pwsh -File tests/test-source-layout.ps1
   ```
-  `tests/test-source-layout.ps1` runs `scripts/test-upstream-boundary.ps1` and `python scripts/source-pipeline.py verify`.
-- **Production hosted DLL & hook-facade tests** (requires `GakuVRify.dll` and `vr-config-migration.exe` built first):
+  `tests/test-source-layout.ps1` 会运行 `scripts/test-upstream-boundary.ps1` 与 `python scripts/source-pipeline.py verify`。
+- **生产环境 Hosted DLL 与 Hook 外观（facade）测试**（需先构建 `GakuVRify.dll` 与 `vr-config-migration.exe`）：
   ```powershell
   pwsh -File tests/test-hosted-plugin.ps1
   ```
-  Runs `HostedHooks` unit checks and 18 isolated production DLL lifecycle/contract scenarios.
+  运行 `HostedHooks` 单元测试以及 18 个隔离的生产 DLL 生命周期/契约场景。
 
-## Documentation & Handoff Conventions
+## 文档与交接规范
 
-- Store ephemeral handoff notes, session artifacts, and superseded point-in-time logs in local `DevAgents/handoffs/` (gitignored via `/DevAgents/`).
-- Keep persistent documentation in `README*.md`, `BUILDING.md`, `UPSTREAM.md`, `THIRD_PARTY_NOTICES.md`, `sdk/gakuloader/PROVENANCE.md`, and `docs/*.md`, and keep all relative Markdown links valid.
+- 临时交接说明、会话产物以及已被取代的阶段性日志，请存放在本地 `DevAgents/handoffs/`（通过 `/DevAgents/` 在 Git 中忽略）。
+- 长期持久化文档请保留在 `README*.md`、`BUILDING.md`、`UPSTREAM.md`、`THIRD_PARTY_NOTICES.md`、`sdk/gakuloader/PROVENANCE.md` 与 `docs/*.md` 中，并确保所有相对 Markdown 链接有效。
 
-## Deployment & Git Rules
+## 部署与 Git 规则
 
-- **No auto-deploy**: Build and test scripts must never install binaries into game directories (`install-plugin.ps1` and `install-to-game.ps1` are manual only).
-- **No auto-push**: Commit cleanly on `main` when requested, and do **not** run `git push` unless explicitly instructed.
+- **禁止自动部署**：构建与测试脚本绝不能自动将二进制文件安装到游戏目录中（`install-plugin.ps1` 与 `install-to-game.ps1` 仅供手动执行）。
+- **禁止自动推送**：当被要求提交时，请在 `main` 分支上整洁提交；除非收到明确指令，否则**不要**执行 `git push`。
