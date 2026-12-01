@@ -21,7 +21,7 @@ d466084f237373dd6e57acf485c5d58a268062c9 Record paired camera coexistence deploy
 
 - 四语 README、构建说明以及托管插件使用指南准确描述当前插件目标、已安装的 SDK、公开检查项及运行时限制。
 - 带日期的相机报告与证据 JSON 保留技术结果、产物哈希与验收边界。冗余的日志块、进程 ID、临时设备标识符、模块清单及本机绝对路径已替换为技术摘要。历史报告不代表新 DLL 通过验证。
-- `sdk/gakuloader/GakuPlugin.h` 是精确的消费方 C ABI 头文件，附带完整的原始 MIT 声明与 [溯源说明](../sdk/gakuloader/PROVENANCE.md)。本源码树中未复制 Loader 注册表、Hook 引擎、UI 实现、Motion 实现或 Localify 提供方实现。现有的三个相机与服务头文件为消费方/服务声明，VRify camera-begin 提供方属于 VRify 自身实现。
+- `sdk/gakuloader/` 包含 7 个未修改的规范 LF 消费方 C/C++ ABI 头文件（`GakuApiVersion.h`、`GakuPlugin.h`、`GakuPaths.h`、`GakuCamera.h`、`GakuCameraAuthority.h`、`GakuSharedHooks.h`、`GakuRenderCoordination.h`），附带完整的原始 MIT 声明与 [溯源说明](../sdk/gakuloader/PROVENANCE.md)。本源码树中未复制 Loader 注册表、Hook 引擎、UI 实现、Motion 实现或 Localify 提供方实现。`src/host/` 下现有的 4 个 `Gaku*.h` 接口头文件（`GakuLocalifyCameraRender.h`、`GakuVrifyCameraBegin.h`、`GakuVrifyDiagnostics.h`、`GakuVrifyService.h`）分别为兼容消费方/服务声明，其中 VRify `camera-begin`、`service` 与 `diagnostics` 提供方属于 VRify 自身实现。
 - 构建系统选取并锁定已安装的 MSVC 工具集，生成实际的 Conan 编译器 profile，并允许使用兼容的旧依赖 ABI 以便复用缓存。`-Offline` 参数仅使用现有的工具、上游与依赖包。默认构建不依赖私有的同级源码目录。
 - 公开的相机提供方测试仅使用自带 ABI 直接测试自有的提供方。现有的真实 DLL 生命周期与门面测试采用模拟宿主。跨组件的生产宿主与 Motion 测试需要维护者显式开启并单独提供实现源码树。
 - 插件安装包保留 SDK 的原始 MIT 许可证（作为 `GakuLoader-SDK.txt`）。
@@ -43,3 +43,7 @@ d466084f237373dd6e57acf485c5d58a268062c9 Record paired camera coexistence deploy
 ## Null 相机目标维护
 
 相机目标选择修复仅映射了源码检查点 `b6fe8ac` 的托管消费方改动与回归测试，并将测试适配为自带的公开 SDK。先前暂存检查点的源码流水线、编译器选取、SDK 与依赖锁定保持完好。归属规则与有限的桌面验收证据见 [维护说明](CAMERA_NULL_PROVIDER.md)。本次选取未导入无关的源码历史、内部日志或原型功能。
+
+## GakuLoader v1 渲染协同、共享 Hook 与相机权限迁移
+
+后续提交 `f0c302e` 与 `1b5eca8` 将托管插件从旧版 `gakulocalify.camera-render` / `acquireBatch` 主路径迁移至 GakuLoader v1 协同服务：`gakuloader.render-frame`、`gakuloader.render-coordination` v1、`gakuloader.camera` v1、`gakuloader.camera-authority` v1（在左手 X 键切换 VR 自由相机模式时通过 `gaku.vrify` 提供方请求基础相机租约交接，切回 Off 或被抢占时释放）以及 `gakuloader.shared-hooks` v1（`acquireSwapChain` / `releaseSwapChain`），同时保留 `gakulocalify.camera-render` 作为 `render-coordination` 缺失时的兼容回退。对应的消费方契约头文件同步更新至 `sdk/gakuloader/`（共 7 个头文件，见 [sdk/gakuloader/PROVENANCE.md](../sdk/gakuloader/PROVENANCE.md)）。

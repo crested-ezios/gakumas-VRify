@@ -4,7 +4,7 @@
 
 An unofficial VR mod for **Gakuen IDOLM@STER, Windows x64 DMM edition**, based on [gkms-localify-dmm](https://git.chinosk6.cn/chinosk/gkms-localify-dmm).
 
-This branch contains the current **GakuLoader plugin integration**, built as `GakuVRify.dll`. It includes the Localify camera/render bridge and the Motion begin-camera bridge. Source builds use Plugin mode by default; the original standalone proxy remains available explicitly.
+This branch contains the current **GakuLoader plugin integration**, built as `GakuVRify.dll`. It integrates with GakuLoader v1 `render-frame`, `render-coordination` v1, `camera` v1, `camera-authority` v1 (handing off base camera authority on X-button mode cycle), and `shared-hooks` v1 (`acquireSwapChain`), while retaining `gakulocalify.camera-render` fallback and the Motion `gaku.vrify.camera-begin` bridge. Source builds use Plugin mode by default; the original standalone proxy remains available explicitly.
 
 [Build from source](BUILDING.md) · [Plugin setup and interfaces](docs/GAKULOADER_PLUGIN.md) · [Camera compatibility](docs/MOTION_CAMERA_COEXIST.md) · [Source ownership](UPSTREAM.md)
 

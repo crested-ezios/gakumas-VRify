@@ -8,7 +8,7 @@
 
 gakumas-VRify 为《学园偶像大师》（PC DMM 版）添加 VR 支持，基于 [gkms-localify-dmm](https://git.chinosk6.cn/chinosk/gkms-localify-dmm) 开发。它通过 OpenXR 将游戏画面输出至头显，并提供头部跟踪和手柄操作。
 
-本分支包含 **GakuLoader 插件集成版 `GakuVRify.dll`**，已实现 Localify camera/render 与 Motion begin-camera 共享桥接。源码默认构建插件模式，独立代理版（Standalone `version.dll`）保留为显式构建选项。桥接实现、构建检查与游戏中的兼容性验收各有范围，见下文说明。
+本分支包含 **GakuLoader 插件集成版 `GakuVRify.dll`**，已接入 GakuLoader v1 `render-frame`、`render-coordination` v1、`camera` v1、`camera-authority` v1（X 键切换相机模式时进行基座相机控制权交接）及 `shared-hooks` v1（`acquireSwapChain`），并保留旧版 `gakulocalify.camera-render` 回退与 Motion `gaku.vrify.camera-begin` 共享桥接。源码默认构建插件模式，独立代理版（Standalone `version.dll`）保留为显式构建选项。桥接实现、构建检查与游戏中的兼容性验收各有范围，见下文说明。
 
 ## 准备工作与依赖
 

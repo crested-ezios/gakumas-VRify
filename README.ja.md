@@ -4,7 +4,7 @@
 
 『学園アイドルマスター』に VR 対応を追加する非公式 Mod です。**Windows x64 の DMM 版に対応**し、[gkms-localify-dmm](https://git.chinosk6.cn/chinosk/gkms-localify-dmm) をベースにしています。
 
-このブランチは、現在の **GakuLoader プラグイン統合版 `GakuVRify.dll`** です。Localify の camera/render と Motion の begin-camera 共有ブリッジを実装しています。ソースビルドの既定は Plugin モードで、従来の単独プロキシ版は明示的に選択できます。
+このブランチは、現在の **GakuLoader プラグイン統合版 `GakuVRify.dll`** です。GakuLoader v1 の `render-frame`、`render-coordination` v1、`camera` v1、`camera-authority` v1（X ボタンによるモード切替時のベースカメラ権限ハンドオフ）、`shared-hooks` v1（`acquireSwapChain`）に対応し、互換フォールバックとして `gakulocalify.camera-render` と Motion 向け `gaku.vrify.camera-begin` 共有ブリッジも保持しています。ソースビルドの既定は Plugin モードで、従来の単独プロキシ版は明示的に選択できます。
 
 [ソースビルド](BUILDING.md) · [プラグイン設定とインターフェース](docs/GAKULOADER_PLUGIN.md) · [カメラの互換性](docs/MOTION_CAMERA_COEXIST.md) · [ソースの管理](UPSTREAM.md)
 

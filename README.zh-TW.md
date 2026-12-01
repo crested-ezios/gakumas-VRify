@@ -4,7 +4,7 @@
 
 為《學園偶像大師》（学園アイドルマスター）加入 VR 支援的非官方 Mod，**適用於 Windows x64 DMM 版**，基於 [gkms-localify-dmm](https://git.chinosk6.cn/chinosk/gkms-localify-dmm)。
 
-此分支包含目前的 **GakuLoader 外掛整合版 `GakuVRify.dll`**，已實作 Localify camera/render 與 Motion begin-camera 共用橋接。原始碼預設建置 Plugin；原獨立代理版保留為明確選項。
+此分支包含目前的 **GakuLoader 外掛整合版 `GakuVRify.dll`**，已接入 GakuLoader v1 `render-frame`、`render-coordination` v1、`camera` v1、`camera-authority` v1（X 鍵切換相機模式時進行基礎相機控制權交接）及 `shared-hooks` v1（`acquireSwapChain`），並保留舊版 `gakulocalify.camera-render` 回退與 Motion `gaku.vrify.camera-begin` 共用橋接。原始碼預設建置 Plugin；原獨立代理版保留為明確選項。
 
 [原始碼建置](BUILDING.md) · [外掛安裝與介面](docs/GAKULOADER_PLUGIN.md) · [鏡頭相容範圍](docs/MOTION_CAMERA_COEXIST.md) · [原始碼歸屬](UPSTREAM.md)
 

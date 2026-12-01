@@ -8,7 +8,7 @@ The authoritative pin is [upstream.lock.json](upstream.lock.json): commit `31810
 | --- | --- |
 | `src/vr/` | VR runtime, OpenXR/D3D11 rendering, input, settings and Localify integration adapters |
 | `src/host/`, `src/hooks/` | Hosted/standalone integration, shared camera contracts and owned hook adapters |
-| `sdk/gakuloader/` | Public Loader ABI header, complete MIT license and provenance; no Loader core implementation |
+| `sdk/gakuloader/` | Public Loader ABI headers (7 vendored headers), complete MIT license and provenance; no Loader core implementation |
 | `deps/openxr/` | Minimal Khronos OpenXR header subset with its license notices |
 | `scripts/`, root PowerShell scripts | Fetch, source staging, build, package and installation workflow |
 | `tests/` | Public fixtures/mock-host checks and explicitly optional maintainer integration harnesses |
@@ -16,7 +16,7 @@ The authoritative pin is [upstream.lock.json](upstream.lock.json): commit `31810
 | `.upstream/localify/` | Ignored, pinned upstream checkout; do not edit it in place |
 | `build/source/` | Ignored combined build input regenerated from upstream and owned sources |
 
-The public integration includes the shared camera/render and camera-begin interfaces required by the cooperating components. Their presence does not bundle the private Loader, Localify provider or Motion core implementation. Normal plugin compilation uses the included ABI SDK; source-level cross-component tests are separate maintainer checks.
+The public integration includes the GakuLoader v1 render/camera/hook consumer contracts (`render-frame`, `render-coordination`, `camera`, `camera-authority`, `shared-hooks`), fallback `gakulocalify.camera-render`, and `gaku.vrify.camera-begin` interfaces required by the cooperating components. Their presence does not bundle the private Loader, Localify provider or Motion core implementation. Normal plugin compilation uses the included ABI SDK; source-level cross-component tests are separate maintainer checks.
 
 Game assets, extracted model/motion data, credentials, private implementation trees, machine configuration and generated build products are not distributed here. Dated validation summaries retain technical conclusions, source/artifact hashes and their limits. Machine-specific paths, ephemeral process/device identifiers and repeated raw logs are omitted from the public summaries. Controller documentation illustrations keep their separate supplied terms.
 

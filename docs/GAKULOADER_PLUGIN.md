@@ -23,20 +23,25 @@
 
 ## 运行时与共享接口
 
-- `GakuPlugin_Query` 协商 Loader ABI v1，不启动线程或 XR。激活阶段查询日志、运行时、Hook、Actor 入口及可选的 paths 服务。优先读取已提交的标准配置，未显式迁移前支持兼容的旧配置。已知混合 VR 字段可单次导入，不涉及 Localify 资源逻辑。全新初始化采用嵌入的 Release 默认值。配置无效、不受支持或已提交数据缺失时，将直接禁用 VR，不会覆盖原文件或静默回退。
+- `GakuPlugin_Query` 协商 Loader ABI v1，不启动线程或 XR。激活阶段查询日志、运行时、Hook、可选的 `gakuloader.shared-hooks` v1、Actor 入口及 paths 服务；若启用非仅原生模式的 VR 运行时，还会预热查询 `gakuloader.render-frame`、`gakuloader.render-coordination` v1、`gakuloader.camera` v1 与 `gakuloader.camera-authority` v1。优先读取已提交的标准配置，未显式迁移前支持兼容的旧配置。已知混合 VR 字段可单次导入，不涉及 Localify 资源逻辑。全新初始化采用嵌入的 Release 默认值。配置无效、不受支持或已提交数据缺失时，将直接禁用 VR，不会覆盖原文件或静默回退。
 - 运行时就绪依托宿主挂载的 IL2CPP 工作线程。插件模式不包含二级代理引导、Localify 桌面 GUI / 资源更新器以及嵌套插件扫描器。
-- 可执行 Hook 请求通过宿主绑定所有者的 `acquireBatch` 发起。插件未链接 MinHook 实现。初始批次租约失败将保留原始状态，阻止 XR 启动，并仅释放当前所有者的租约。
+- 可执行 Hook 请求优先通过宿主 `gakuloader.shared-hooks` v1 的 `acquireSwapChain` 处理单目标交换链 Hook，其余请求通过宿主绑定所有者的 `acquireBatch` 发起。插件未链接 MinHook 实现。初始批次租约失败将保留原始状态，阻止 XR 启动，并仅释放当前所有者的租约。
 - 宿主持有 `CampusActorController::LateUpdate`；VRify 在采样前注册回调，并在自然视线回调之后执行。这不代表与 Motion 后续的 Actor 回调建立了最终姿态/视线合成。
-- 停机时关闭 Unity 准入，注销 Actor 回调，停止 XR 并释放所持有的租约。常驻上下文与跳板可能在准入关闭后继续驻留。不支持热卸载/重启，亦不保证回调完全排空。
+- 停机时关闭 Unity 准入，释放已持有的 `gakuloader.camera-authority` 租约并注销提供方，注销 `render-coordination` 相机角色与观察者、`render-frame` 观察者及旧版 `camera-render` 订阅，注销 Actor 与 `camera-begin` 回调，停止 XR 并释放所持有的 Hook 与共享交换链租约。常驻上下文与跳板可能在准入关闭后继续驻留。不支持热卸载/重启，亦不保证回调完全排空。
 
 | 接口 | 用途与边界 |
 | --- | --- |
 | `gaku.vrify.service` v1 | 只读活动 VR/视线查询；需要活动会话，停机后调用返回 false。不暴露未初始化的头部姿态。 |
 | `gaku.vrify.diagnostics` v1 | 校验大小的生命周期快照，涵盖 Unity/Actor/图形就绪状态、后端尝试次数、原始 XR 结果及显式不可用原因。 |
-| `gakulocalify.camera-render` v1 | 主相机、Cinemachine 与结束相机目标的可选外部提供方。VRify 在订阅前核验确切解析的目标，不共享外部跳板。 |
+| `gakuloader.shared-hooks` v1 | 可选的宿主共享交换链 Hook 服务（`acquireSwapChain` / `releaseSwapChain`），用于单目标 Present 等交换链 Hook 共享，其余 Hook 仍走 `acquireBatch`。 |
+| `gakuloader.render-frame` v1 | 宿主外层渲染循环观察者（`DoRenderLoopInternal`）；连接后 VRify 不再重复安装本地渲染循环 Hook。 |
+| `gakuloader.render-coordination` v1 | 能力受控的 GakuLoader v1 渲染/相机协同接口，提供 `PushState`/相机事件观察、`effectiveBaseView` 传递以及 VR 双眼 `CameraRole` 注册；存在时优先于 `gakulocalify.camera-render`。 |
+| `gakuloader.camera` v1 | 宿主相机状态契约服务，随宿主渲染协同服务一并查询绑定。 |
+| `gakuloader.camera-authority` v1 | 基础相机姿态与 Cinemachine 抑制租约仲裁（提供方 ID `gaku.vrify`）。通过左手 X 键切换进入 VR 自由相机移动模式（非拍照authored机位）时请求交接/抢占租约并提交基座姿态；切回 Off 或被外部抢占时释放租约并恢复原生相机控制。 |
+| `gakulocalify.camera-render` v1 | 当 `gakuloader.render-coordination` v1 缺失时使用的旧版兼容回退提供方（主相机、Cinemachine 与结束相机目标）；VRify 在订阅前核验确切解析的目标，不共享外部跳板。 |
 | `gaku.vrify.camera-begin` v1 | VRify 为 Motion 发布的两个 begin-camera 边界。原始逻辑执行一次；VR 逻辑先于其执行，Motion 通知在其后执行。排除 VR 双眼相机。 |
 
-提供方缺失时保留独立路径。不兼容的 ABI 或目标将明确报错，而非抢占其他所有者的独占 Hook。相机渲染仲裁需要正在运行的 XR 会话与就绪的 Unity 环境；在不可用或停止状态下不会抑制 Localify 的原生相机行为。
+提供方缺失时保留独立路径。不兼容的 ABI 或目标将明确报错，而非抢占其他所有者的独占 Hook。相机渲染仲裁需要正在运行的 XR 会话与就绪的 Unity 环境；在不可用或停止状态下不会抑制 Localify 或其他协调组件的原生相机行为。
 
 来自锁定 Localify 上游的辅助编译单元仍参与编译，用于元数据、相机计算、配置与菜单字符串；托管模式下禁用了翻译与资源处理逻辑。这并不等同于完全剔除源码与依赖项。桌面参数面板以及最终姿态/视线协同属于独立工作。
 
