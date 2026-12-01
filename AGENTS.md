@@ -7,6 +7,7 @@
 - **固定上游版本**：`upstream.lock.json` 锁定了 `gkms-localify-dmm`（`sourceLayout: "checkout"`），由 `scripts/fetch-upstream.ps1` 拉取到已被 Git 忽略的 `.upstream/localify/`。
 - **暂存构建源码树**：`scripts/source-pipeline.py`（通过 `scripts/prepare-source.ps1` 调用）会将锁定的提交解包到已被 Git 忽略的 `build/source/`，应用来自 `patches/manifest.json` 且经过精确 SHA-256 校验的补丁，覆盖本仓库自研目录树（`src/host`、`src/hooks`、`src/vr`、`deps/openxr`），并写入 `build/source-receipt.json`。
 - **禁止编辑生成树或上游树**：切勿将 `.upstream/localify/` 或 `build/source/` 作为维护源码直接编辑，切勿在 `upstream.lock.json` 中添加整文件 `substitutions`，也切勿绕过补丁的 preimage/postimage 校验或源码归属检查。
+- **上游同步与 PR 规范**：`GakuVRify` 基于上游 `gkms-localify-dmm`（Localify），在操作时若条件允许应检查并同步上游（通过 `scripts/fetch-upstream.ps1` 与 `upstream.lock.json` 规范更新，不直接手改 `.upstream/localify/`）；本地向上游提交 PR 时，默认**不得**将 `AGENTS.md`、`DevAgents/` 等本地治理或工作流文档一并带入（同时遵守 `scripts/check-source-ownership.py` 与 `tests/test-source-layout.ps1` 边界）。
 - **SDK 来源溯源（`sdk/gakuloader/PROVENANCE.md`）**：按 `sdk/gakuloader/LICENSE`（MIT 协议）从 `GakuLoader-API/include/` 引入 7 个未修改的规范 LF 头文件（`GakuApiVersion.h`、`GakuPlugin.h`、`GakuPaths.h`、`GakuCamera.h`、`GakuCameraAuthority.h`、`GakuSharedHooks.h`、`GakuRenderCoordination.h`）。本仓库不得包含私有的 Loader、Localify provider 或 Motion 实现。
 
 ## GakuLoader v1 契约
@@ -48,5 +49,12 @@
 
 ## 部署与 Git 规则
 
-- **禁止自动部署**：构建与测试脚本绝不能自动将二进制文件安装到游戏目录中（`install-plugin.ps1` 与 `install-to-game.ps1` 仅供手动执行）。
-- **禁止自动推送**：当被要求提交时，请在 `main` 分支上整洁提交；除非收到明确指令，否则**不要**执行 `git push`。
+- **实机部署与验收边界**：
+  - 构建与测试脚本绝不能自动将二进制文件安装到游戏目录中（`install-plugin.ps1` 与 `install-to-game.ps1` 不得由构建或测试脚本自动触发）。
+  - 当具备自动化实机验收条件（如已知游戏目录与 `GakuAutoTools`）时，可先将游戏目录中待替换的目标文件备份至 `backup/{timestamp}/`（切勿将备份纳入源码仓库追踪），再部署至游戏目录自行执行实机验收。
+  - **不稳定新功能探索**：验收完毕后默认应从备份还原游戏环境；**已知问题修复**：实机验收通过后可默认保留在游戏目录。
+  - 若不具备自动化实机验收条件，严禁擅自部署或控制游戏。
+- **检查点提交边界**：
+  - `feat/<name>` 与 `fix/<name>` 分支：每完成一轮修改即自动本地提交作为检查点，保持工作区干净。
+  - 主干（`main`）涉及实机运行期行为的改动：若仅通过离线测试、尚未经过实机验收，则保留在工作区；待实机验收通过（或属于纯文档、构建契约等已授权修改）后再执行本地提交。
+- **禁止自动推送**：提交时请在 `main` 分支（或当前目标分支）上整洁提交；除非收到明确指令，否则**不要**执行 `git push`。
