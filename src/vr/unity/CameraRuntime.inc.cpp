@@ -1009,6 +1009,7 @@
         static std::uint32_t consumedModePresses = 0;
         static std::uint32_t consumedCharaPresses = 0;
         static std::uint32_t consumedResetPresses = 0;
+        static gakumas::vr::pose::Vector3 consumedWorldGripAccum{};
 
         const std::int64_t now = gakumas::vr::pose::MonotonicNowNanoseconds();
         float dtSeconds = 0.0F;
@@ -1045,6 +1046,10 @@
                 consumedModePresses = input.modePressCount;
                 consumedCharaPresses = input.charaPressCount;
                 consumedResetPresses = input.resetPressCount;
+                consumedWorldGripAccum = {
+                    input.worldGripAccumX,
+                    input.worldGripAccumY,
+                    input.worldGripAccumZ};
                 countersInitialized = true;
             }
             commands.modePresses = input.modePressCount - consumedModePresses;
@@ -1053,6 +1058,16 @@
             consumedModePresses = input.modePressCount;
             consumedCharaPresses = input.charaPressCount;
             consumedResetPresses = input.resetPressCount;
+
+            const gakumas::vr::pose::Vector3 currentWorldGripAccum{
+                input.worldGripAccumX,
+                input.worldGripAccumY,
+                input.worldGripAccumZ};
+            const gakumas::vr::pose::Vector3 worldGripDeltaOpenXr{
+                currentWorldGripAccum.x - consumedWorldGripAccum.x,
+                currentWorldGripAccum.y - consumedWorldGripAccum.y,
+                currentWorldGripAccum.z - consumedWorldGripAccum.z};
+            consumedWorldGripAccum = currentWorldGripAccum;
 
             gakumas::vr::pose::PoseAdmission admission{};
             const bool ticketOk =
@@ -1065,6 +1080,21 @@
                 commands.rightStickX = input.rightStickX;
                 commands.rightStickY = input.rightStickY;
                 commands.sprintHeld = input.sprintHeld;
+                if (Config::vrWorldGripEnabled) {
+                    gakumas::vr::pose::Pose baseline{};
+                    bool hasBaseline = false;
+                    {
+                        std::lock_guard lock(vrHeadPoseBridgeMutex);
+                        hasBaseline = vrHeadPoseBridge.TryGetBaseline(baseline);
+                    }
+                    if (hasBaseline) {
+                        static_cast<void>(gakumas::vr::pose::TryMapWorldGripDelta(
+                            worldGripDeltaOpenXr,
+                            baseline.orientation,
+                            Config::vrWorldScale,
+                            commands.worldGripLocalDelta));
+                    }
+                }
             }
         }
 

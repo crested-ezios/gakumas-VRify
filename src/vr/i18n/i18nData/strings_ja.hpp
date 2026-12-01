@@ -153,5 +153,7 @@ namespace I18nData {
         { "vr_menu_fp_follow_note", "回転への追従で酔う場合があります。" },
         { "vr_menu_roll_isolation", "水平ロール隔離" },
         { "vr_menu_roll_isolation_help", "ゲームカメラの傾きとVR開始時の頭傾きの残留を除去し、首振り時の水平傾き酔いを防ぎます。開始後の実際の物理的な首傾げのみ残ります。" },
+        { "vr_menu_world_grip", "ワールドグリップ移動" },
+        { "vr_menu_world_grip_help", "フリーカメラモード中、右グリップを押しながら手を動かすと3D空間内で視点をドラッグ微調整できます。" },
     };
 }

@@ -23,6 +23,10 @@ struct VrCameraInputSample {
     std::uint32_t resetPressCount = 0;
     // Right-A presses routed to the game's photo shutter (photo scenes only).
     std::uint32_t photoPressCount = 0;
+    // Cumulative OpenXR tracking-space World Grip hand displacement.
+    float worldGripAccumX = 0.0F;
+    float worldGripAccumY = 0.0F;
+    float worldGripAccumZ = 0.0F;
     std::int64_t publishTimeNanoseconds = 0;
     std::uint64_t frameId = 0;
     std::uint64_t sessionGeneration = 0;

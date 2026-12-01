@@ -41,6 +41,8 @@ public:
         bool isolateRoll = false,
         bool stripGameRoll = true) noexcept;
 
+    [[nodiscard]] bool TryGetBaseline(Pose& outBaseline) const noexcept;
+
 private:
     bool baselineReady_ = false;
     std::uint64_t baselinePoseEpoch_ = 0;

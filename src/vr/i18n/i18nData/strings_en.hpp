@@ -154,5 +154,7 @@ namespace I18nData {
         { "vr_menu_fp_follow_note", "Following rotation may cause motion sickness." },
         { "vr_menu_roll_isolation", "Horizon roll isolation" },
         { "vr_menu_roll_isolation_help", "Strips game camera tilt and HMD entry-tilt roll leakage so turning your head keeps the horizon level. Only post-entry physical head tilt remains." },
+        { "vr_menu_world_grip", "World Grip movement" },
+        { "vr_menu_world_grip_help", "In Free camera mode, hold the right Grip button and move your hand to drag and fine-tune your 3D position." },
     };
 }

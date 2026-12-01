@@ -217,6 +217,7 @@ namespace GakumasLocal::Config {
     // Turn mode: 0 = Snap, 1 = Smooth. Turn speed in degrees per second.
     extern int vrCameraTurnMode;
     extern float vrCameraTurnSpeed;
+    extern bool vrWorldGripEnabled;
 
     // Adjustable game-panel placement (right-A adjust mode). The offset is
     // the head-to-panel-centre vector in VIEW space; `pinned` re-anchors the

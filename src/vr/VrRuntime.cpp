@@ -1386,6 +1386,10 @@ void VrRuntime::PublishPreparedOutputs(std::uint64_t runGeneration) {
     cameraInput.charaPressCount = openXr_.CameraCharaPressCount();
     cameraInput.resetPressCount = openXr_.CameraResetPressCount();
     cameraInput.photoPressCount = openXr_.PhotoPressCount();
+    const auto worldGripAccum = openXr_.WorldGripAccumulatedOpenXr();
+    cameraInput.worldGripAccumX = worldGripAccum.x;
+    cameraInput.worldGripAccumY = worldGripAccum.y;
+    cameraInput.worldGripAccumZ = worldGripAccum.z;
     cameraInput.publishTimeNanoseconds = pose::MonotonicNowNanoseconds();
     cameraInputMailbox_.Publish(cameraInput);
 

@@ -427,4 +427,24 @@ bool TryComposeGamePoseRollIsolated(
     return IsFinite(composed.position) && IsFinite(composed.orientation);
 }
 
+bool TryMapWorldGripDelta(
+    const Vector3& handDeltaOpenXr,
+    const Quaternion& openXrBaselineOrientation,
+    float headTranslationScale,
+    Vector3& unityCameraLocalDelta) noexcept {
+    if (!IsFinite(handDeltaOpenXr) || !std::isfinite(headTranslationScale) ||
+        headTranslationScale < 0.0F) {
+        return false;
+    }
+    Quaternion baselineRotation{};
+    if (!TryNormalize(openXrBaselineOrientation, baselineRotation)) {
+        return false;
+    }
+    const Vector3 localOpenXr = Rotate(
+        Conjugate(baselineRotation), handDeltaOpenXr);
+    const Pose localUnity = OpenXrToUnity({localOpenXr, {}});
+    unityCameraLocalDelta = Scale(localUnity.position, -headTranslationScale);
+    return IsFinite(unityCameraLocalDelta);
+}
+
 } // namespace gakumas::vr::pose

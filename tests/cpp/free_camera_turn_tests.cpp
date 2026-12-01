@@ -248,6 +248,62 @@ void TestXButtonOffToFreeHandoffSeeding() {
                "Re-entering Free re-seeds Z from updated Base Camera pose");
 }
 
+void TestWorldGripTrackerAndFreeCameraMove() {
+    using gakumas::vr::camera::WorldGripTracker;
+    using gakumas::vr::pose::Quaternion;
+    using gakumas::vr::pose::TryMapWorldGripDelta;
+    using gakumas::vr::pose::Vector3;
+
+    WorldGripTracker tracker;
+    // Must be armed by low grip first; starting already pressed does not grab.
+    tracker.Update(true, 0.90F, true, {0.0F, 1.0F, 0.0F}, 100'000'000LL);
+    Expect(!tracker.IsActive(), "WorldGrip must arm at low grip first");
+
+    tracker.Update(true, 0.10F, true, {0.0F, 1.0F, 0.0F}, 110'000'000LL);
+    tracker.Update(true, 0.80F, true, {0.0F, 1.0F, -0.30F}, 120'000'000LL);
+    Expect(tracker.IsActive() && !tracker.IsDragMoved(),
+           "WorldGrip engages at >=0.72 without immediate drag flag");
+
+    // Pull hand backward in OpenXR (+Z) by 0.10m and down (-Y) by 0.05m.
+    tracker.Update(true, 0.80F, true, {0.0F, 0.95F, -0.20F}, 130'000'000LL);
+    Expect(tracker.IsDragMoved(), "WorldGrip marks dragMoved after >=15mm motion");
+    const auto accum = tracker.AccumulatedDeltaOpenXr();
+    ExpectNear(accum.y, -0.05F, 1e-5F, "WorldGrip OpenXR Y delta");
+    ExpectNear(accum.z, 0.10F, 1e-5F, "WorldGrip OpenXR Z delta");
+
+    // 300ms gap (>250ms) resets current grab anchor without jumping accumulator.
+    tracker.Update(true, 0.80F, true, {0.50F, 1.50F, 0.0F}, 450'000'000LL);
+    Expect(!tracker.IsActive(), "Stale sample >250ms cancels active grab");
+    ExpectNear(tracker.AccumulatedDeltaOpenXr().z, 0.10F, 1e-5F,
+               "Stale cancel does not add jump delta");
+
+    // Map OpenXR delta to Unity camera-local space (head at identity orientation):
+    // Pulling hand backward (+Z OpenXR -> -Z Unity) moves camera forward (+Z Unity)
+    // and pulling hand down (-Y) moves camera up (+Y).
+    Vector3 localDelta{};
+    Expect(TryMapWorldGripDelta(accum, Quaternion{0.0F, 0.0F, 0.0F, 1.0F}, 1.0F, localDelta),
+           "TryMapWorldGripDelta succeeds");
+    ExpectNear(localDelta.y, 0.05F, 1e-5F, "Pulling hand down raises camera");
+    ExpectNear(localDelta.z, 0.10F, 1e-5F, "Pulling hand toward self moves camera forward");
+
+    // Apply mapped delta to Free camera rotated 90 deg yaw (+Z local -> +X world).
+    VrFreeCameraRig rig;
+    VrFreeCameraCommands commands;
+    commands.hasModeRequest = true;
+    commands.modeRequest = VrFreeCameraMode::Free;
+    commands.dtSeconds = 0.016F;
+    const float yaw90 = 90.0F * kPi / 180.0F;
+    const Pose gamePose{{0.0F, 1.0F, 0.0F}, {0.0F, std::sin(yaw90 * 0.5F), 0.0F, std::cos(yaw90 * 0.5F)}};
+    auto res = rig.Update(commands, VrFreeCameraAnchor{}, gamePose, false, {});
+    commands.hasModeRequest = false;
+    commands.worldGripLocalDelta = localDelta;
+    res = rig.Update(commands, VrFreeCameraAnchor{}, gamePose, false, {});
+    ExpectNear(res.rigPose.position.x, 0.10F, 1e-4F,
+               "WorldGrip forward delta follows 90-deg rig yaw along +X");
+    ExpectNear(res.rigPose.position.y, 1.05F, 1e-4F,
+               "WorldGrip vertical delta raises rig Y");
+}
+
 } // namespace
 
 int main() {
@@ -257,6 +313,7 @@ int main() {
     TestVerticalDominanceSuppressesSmoothTurn();
     TestHeadPivotPreservation();
     TestXButtonOffToFreeHandoffSeeding();
+    TestWorldGripTrackerAndFreeCameraMove();
     std::cout << "All free camera turn tests passed.\n";
     return 0;
 }

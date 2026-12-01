@@ -71,6 +71,7 @@ namespace GakumasLocal::Config {
     float vrFollowVerticalMs = 100.0F;
     int vrCameraTurnMode = 0;
     float vrCameraTurnSpeed = 120.0F;
+    bool vrWorldGripEnabled = true;
     bool vrPanelCustomized = false;
     bool vrPanelPinned = false;
     float vrPanelOffsetX = 0.0F;
@@ -217,6 +218,9 @@ namespace GakumasLocal::Config {
             vrHandGlowSticks = false;
             vrPointerSizeScale = 1.0F;
             ResetVrPointerSettings();
+            vrCameraTurnMode = 0;
+            vrCameraTurnSpeed = 120.0F;
+            vrWorldGripEnabled = true;
             vrPanelCustomized = false;
             vrPanelPinned = false;
             vrPanelOffsetX = 0.0F;
@@ -283,6 +287,7 @@ namespace GakumasLocal::Config {
             GetVrConfigItem(vrFollowVerticalMs);
             GetVrConfigItem(vrCameraTurnMode);
             GetVrConfigItem(vrCameraTurnSpeed);
+            GetVrConfigItem(vrWorldGripEnabled);
             GetVrConfigItem(vrPanelCustomized);
             GetVrConfigItem(vrPanelPinned);
             GetVrConfigItem(vrPanelOffsetX);
@@ -364,6 +369,7 @@ namespace GakumasLocal::Config {
             SetVrConfigItem(vrFollowVerticalMs);
             SetVrConfigItem(vrCameraTurnMode);
             SetVrConfigItem(vrCameraTurnSpeed);
+            SetVrConfigItem(vrWorldGripEnabled);
             SetVrConfigItem(vrPanelCustomized);
             SetVrConfigItem(vrPanelPinned);
             SetVrConfigItem(vrPanelOffsetX);

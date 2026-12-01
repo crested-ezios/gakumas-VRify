@@ -438,6 +438,14 @@ VrFreeCameraUpdateResult VrFreeCameraRig::Update(
         const float verticalSpeed = kFreeVerticalSpeed *
             (commands.sprintHeld ? kFreeSprintMultiplier : 1.0F);
         freePosition_.y += rightY * verticalSpeed * dt;
+        if (pose::IsFinite(commands.worldGripLocalDelta) &&
+            (commands.worldGripLocalDelta.x != 0.0F ||
+             commands.worldGripLocalDelta.y != 0.0F ||
+             commands.worldGripLocalDelta.z != 0.0F)) {
+            freePosition_ = Add(
+                freePosition_,
+                RotateAroundY(commands.worldGripLocalDelta, freeYawRadians_));
+        }
         lastPose_ = {freePosition_, QuaternionFromYaw(freeYawRadians_)};
         lastPoseValid_ = true;
         result.poseValid = true;
@@ -645,6 +653,75 @@ VrFreeCameraUpdateResult VrFreeCameraRig::Update(
     result.mode = mode_;
     PublishVrFreeCameraMode(mode_);
     return result;
+}
+
+void WorldGripTracker::Update(
+    bool allowed,
+    float gripValue,
+    bool positionValid,
+    const pose::Vector3& positionOpenXr,
+    std::int64_t sampleTimeNanoseconds) noexcept {
+    if (!allowed || sampleTimeNanoseconds <= 0 || !std::isfinite(gripValue)) {
+        Cancel();
+        return;
+    }
+    if (lastSampleTimeNanoseconds_ != 0 &&
+        (sampleTimeNanoseconds <= lastSampleTimeNanoseconds_ ||
+         sampleTimeNanoseconds - lastSampleTimeNanoseconds_ > kMaximumAgeNanoseconds)) {
+        Cancel();
+    }
+    lastSampleTimeNanoseconds_ = sampleTimeNanoseconds;
+
+    if (gripValue <= kReleaseThreshold) {
+        hasPrevious_ = false;
+        dragMoved_ = false;
+        dragDistanceMeters_ = 0.0F;
+        armed_ = true;
+        return;
+    }
+    if (!hasPrevious_ && (!armed_ || gripValue < kEngageThreshold)) {
+        return;
+    }
+    if (!positionValid || !pose::IsFinite(positionOpenXr)) {
+        Cancel();
+        return;
+    }
+    if (hasPrevious_) {
+        const pose::Vector3 delta = Subtract(positionOpenXr, previousPosition_);
+        const float step = std::sqrt(
+            delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
+        if (!std::isfinite(step)) {
+            Cancel();
+            return;
+        }
+        const pose::Vector3 nextAccum = Add(accumulatedOpenXr_, delta);
+        if (!pose::IsFinite(nextAccum)) {
+            Cancel();
+            return;
+        }
+        accumulatedOpenXr_ = nextAccum;
+        dragDistanceMeters_ += step;
+        if (dragDistanceMeters_ >= kDragActivationMeters) {
+            dragMoved_ = true;
+        }
+    }
+    previousPosition_ = positionOpenXr;
+    hasPrevious_ = true;
+    armed_ = false;
+}
+
+void WorldGripTracker::Cancel() noexcept {
+    armed_ = false;
+    hasPrevious_ = false;
+    dragMoved_ = false;
+    dragDistanceMeters_ = 0.0F;
+    lastSampleTimeNanoseconds_ = 0;
+    previousPosition_ = {};
+}
+
+void WorldGripTracker::Reset() noexcept {
+    Cancel();
+    accumulatedOpenXr_ = {};
 }
 
 } // namespace gakumas::vr::camera

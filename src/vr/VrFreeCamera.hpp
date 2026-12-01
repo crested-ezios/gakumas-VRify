@@ -131,6 +131,40 @@ struct VrFreeCameraCommands {
     FollowSmoothingSettings followSmoothing{};
     int turnMode = static_cast<int>(VrFreeCameraTurnMode::Smooth);
     float turnSpeed = 120.0F; // degrees per second for smooth turn
+    // Camera-local translation from World Grip drag (already scaled and negated).
+    pose::Vector3 worldGripLocalDelta{};
+};
+
+class WorldGripTracker final {
+public:
+    static constexpr float kEngageThreshold = 0.72F;
+    static constexpr float kReleaseThreshold = 0.25F;
+    static constexpr std::int64_t kMaximumAgeNanoseconds = 250'000'000LL;
+    static constexpr float kDragActivationMeters = 0.015F;
+
+    void Update(
+        bool allowed,
+        float gripValue,
+        bool positionValid,
+        const pose::Vector3& positionOpenXr,
+        std::int64_t sampleTimeNanoseconds) noexcept;
+    void Cancel() noexcept;
+    void Reset() noexcept;
+
+    [[nodiscard]] bool IsActive() const noexcept { return hasPrevious_; }
+    [[nodiscard]] bool IsDragMoved() const noexcept { return dragMoved_; }
+    [[nodiscard]] pose::Vector3 AccumulatedDeltaOpenXr() const noexcept {
+        return accumulatedOpenXr_;
+    }
+
+private:
+    bool armed_ = false;
+    bool hasPrevious_ = false;
+    bool dragMoved_ = false;
+    float dragDistanceMeters_ = 0.0F;
+    std::int64_t lastSampleTimeNanoseconds_ = 0;
+    pose::Vector3 previousPosition_{};
+    pose::Vector3 accumulatedOpenXr_{};
 };
 
 // Character bone sample published by CampusActorController.LateUpdate on the

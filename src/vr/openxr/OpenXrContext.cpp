@@ -1442,6 +1442,7 @@ bool OpenXrContext::AttachInputActions(VrLog& log) {
     gripLongPressFired_.fill(false);
     gripPressTime_.fill(0);
     gripToggleCooldownUntil_ = 0;
+    worldGripTracker_.Cancel();
     livePauseHeld_ = false;
     livePauseInactiveSince_ = 0;
     livePauseToggleCount_.store(0U, std::memory_order_release);
@@ -1737,6 +1738,17 @@ void OpenXrContext::SyncPointerInput(
         }
     }
     pose::HandTrackingMailbox().Publish(handSample);
+
+    const bool worldGripAllowed = GakumasLocal::Config::vrWorldGripEnabled &&
+        !aaMenuVisible_ && !panelAdjustMode_ &&
+        camera::ReadVrFreeCameraMode() == camera::VrFreeCameraMode::Free;
+    const auto& rightHand = pointers[1];
+    worldGripTracker_.Update(
+        worldGripAllowed,
+        rightHand.gripActive ? rightHand.gripValue : 0.0F,
+        rightHand.gripPoseValid,
+        ToPoseVector(rightHand.gripPose.position),
+        displayTime);
 
     PollLivePauseButton(displayTime, log);
     PollCameraButtons(displayTime, log);
@@ -2755,6 +2767,10 @@ void OpenXrContext::UpdateStereoUiPanelState(
         if (!mirrorReady) {
             gripGestureValid_[hand] = false;
         }
+    }
+    if (worldGripTracker_.IsDragMoved()) {
+        gripGestureValid_[1] = false;
+        gripLongPressFired_[1] = false;
     }
 
     // Adjust mode owns the grip (grab/scale); no panel or menu toggles until
@@ -4018,6 +4034,7 @@ void OpenXrContext::ResetInputSession() noexcept {
     gripLongPressFired_.fill(false);
     gripPressTime_.fill(0);
     gripToggleCooldownUntil_ = 0;
+    worldGripTracker_.Cancel();
     livePauseHeld_ = false;
     livePauseInactiveSince_ = 0;
     livePauseToggleCount_.store(0U, std::memory_order_release);
@@ -4311,6 +4328,10 @@ std::uint32_t OpenXrContext::CameraResetPressCount() const noexcept {
 
 std::uint32_t OpenXrContext::PhotoPressCount() const noexcept {
     return photoPressCount_.load(std::memory_order_acquire);
+}
+
+pose::Vector3 OpenXrContext::WorldGripAccumulatedOpenXr() const noexcept {
+    return worldGripTracker_.AccumulatedDeltaOpenXr();
 }
 
 void OpenXrContext::SetAaMenuHooks(

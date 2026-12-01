@@ -10,6 +10,7 @@
 #include "../frame/FrameCoordinator.hpp"
 #include "../input/PointerSmoother.hpp"
 #include "../pose/PoseMath.hpp"
+#include "../VrFreeCamera.hpp"
 
 #include <array>
 #include <atomic>
@@ -330,6 +331,7 @@ public:
     [[nodiscard]] std::uint32_t CameraResetPressCount() const noexcept;
     // Right-A presses routed to the game's photo shutter (photo scenes only).
     [[nodiscard]] std::uint32_t PhotoPressCount() const noexcept;
+    [[nodiscard]] pose::Vector3 WorldGripAccumulatedOpenXr() const noexcept;
     void SetAaMenuHooks(
         AaMenuPaintFn paint,
         AaMenuShutdownFn shutdown,
@@ -558,6 +560,7 @@ private:
     std::atomic<std::uint32_t> cameraModePressCount_{0};
     std::atomic<std::uint32_t> cameraCharaPressCount_{0};
     std::atomic<std::uint32_t> cameraResetPressCount_{0};
+    camera::WorldGripTracker worldGripTracker_{};
     bool stereoUiPanelVisible_ = false;
     bool aaMenuVisible_ = false;
     // Last submitted scene role; CPU admission cannot depend on eyes that

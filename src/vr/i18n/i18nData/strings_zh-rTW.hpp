@@ -153,5 +153,7 @@ namespace I18nData {
         { "vr_menu_fp_follow_note", "跟隨角色轉身容易引起暈眩" },
         { "vr_menu_roll_isolation", "地平線 Roll 隔離" },
         { "vr_menu_roll_isolation_help", "移除官方鏡頭的側傾與進入 VR 時的初始歪頭殘留，防止轉頭時地平線歪斜暈眩，僅保留進入後的真實物理歪頭動作。" },
+        { "vr_menu_world_grip", "World Grip 空間拖曳" },
+        { "vr_menu_world_grip_help", "在自由相機模式下，按住右手 Grip 抓握鍵並移動手部，即可在 3D 空間中拖曳微調觀察位置。" },
     };
 }

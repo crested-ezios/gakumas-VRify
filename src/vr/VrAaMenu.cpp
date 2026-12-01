@@ -1508,6 +1508,21 @@ bool PaintVrAaMenu(
             HelpLine(ts("vr_menu_freecam_turn_speed_help"));
         }
 
+        const bool worldGripBefore = Config::vrWorldGripEnabled;
+        ToggleRow(
+            ts("vr_menu_world_grip"),
+            &Config::vrWorldGripEnabled,
+            true,
+            ts("vr_menu_toggle_on"),
+            ts("vr_menu_toggle_off"));
+        HelpLine(ts("vr_menu_world_grip_help"));
+        if (worldGripBefore != Config::vrWorldGripEnabled) {
+            PersistMenuConfig(log, "world-grip");
+            log.Write(
+                std::string("[VR][menu] world grip=") +
+                (Config::vrWorldGripEnabled ? "1" : "0"));
+        }
+
     } else if (g_tab == 3) {
         const bool handGlowBefore = Config::vrHandGlowSticks;
         bool cycleHandGlow = false;
@@ -1683,6 +1698,7 @@ bool PaintVrAaMenu(
             Config::ResetVrPointerSettings();
             Config::vrCameraTurnMode = static_cast<int>(camera::VrFreeCameraTurnMode::Snap);
             Config::vrCameraTurnSpeed = 120.0F;
+            Config::vrWorldGripEnabled = true;
             Config::vrFollowSmoothingPreset = 0;
             Config::vrLiveGaze = false;
             Config::vrLiveGazePreset = Config::kDefaultVrLiveGazePreset;

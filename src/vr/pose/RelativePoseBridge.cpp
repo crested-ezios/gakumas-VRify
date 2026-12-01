@@ -105,4 +105,12 @@ BridgeUpdateResult RelativePoseBridge::UpdateStereo(
         : BridgeUpdateResult::Applied;
 }
 
+bool RelativePoseBridge::TryGetBaseline(Pose& outBaseline) const noexcept {
+    if (!baselineReady_) {
+        return false;
+    }
+    outBaseline = baseline_;
+    return true;
+}
+
 } // namespace gakumas::vr::pose

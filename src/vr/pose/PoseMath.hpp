@@ -97,4 +97,13 @@ struct Pose {
     bool stripGameRoll = true,
     float eyeOffsetScale = -1.0F) noexcept;
 
+// Map a tracking-space hand displacement (OpenXR) into Unity camera-local
+// translation for World Grip movement (negated so pulling the world toward you
+// moves the viewpoint forward).
+[[nodiscard]] bool TryMapWorldGripDelta(
+    const Vector3& handDeltaOpenXr,
+    const Quaternion& openXrBaselineOrientation,
+    float headTranslationScale,
+    Vector3& unityCameraLocalDelta) noexcept;
+
 } // namespace gakumas::vr::pose
