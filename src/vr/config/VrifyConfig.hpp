@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <string>
 #include "../../GakumasLocalify/config/Config.hpp"
+#include "../pose/SpatialScaleProfile.hpp"
 
 namespace GakumasLocal::Config {
 
@@ -41,6 +42,18 @@ namespace GakumasLocal::Config {
     extern bool vrHeadPoseEnabled;
     extern bool vrRollIsolation;
     extern float vrWorldScale;
+    // Live vs non-Live spatial scale profiles (character/world scale, IPD
+    // multiplier, and optional independent head/locomotion multipliers).
+    extern float vrLiveSpatialScale;
+    extern float vrLiveIpdScale;
+    extern bool vrLiveSpatialAuto;
+    extern float vrLiveHeadScale;
+    extern float vrLiveMoveScale;
+    extern float vrNonLiveSpatialScale;
+    extern float vrNonLiveIpdScale;
+    extern bool vrNonLiveSpatialAuto;
+    extern float vrNonLiveHeadScale;
+    extern float vrNonLiveMoveScale;
     extern bool vrStereoEnabled;
     extern float vrStereoRenderScale;
     // Rollback only: true keeps stereo on landscape Live and leaves
@@ -233,8 +246,12 @@ namespace GakumasLocal::Config {
 
     void ResetVrEyeAaToBaseline();
     void ResetVrPointerSettings();
+    void ResetVrSpatialSettings();
     void ClampVrEyeAaSettings();
     void ClampVrPointerSettings();
+    void ClampVrSpatialSettings();
+    [[nodiscard]] gakumas::vr::pose::ResolvedSpatialScale ResolveActiveSpatialScale(
+        bool isLiveScene) noexcept;
 
 
 

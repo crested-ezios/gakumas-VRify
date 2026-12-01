@@ -156,5 +156,18 @@ namespace I18nData {
         { "vr_menu_roll_isolation_help", "Strips game camera tilt and HMD entry-tilt roll leakage so turning your head keeps the horizon level. Only post-entry physical head tilt remains." },
         { "vr_menu_world_grip", "World Grip movement" },
         { "vr_menu_world_grip_help", "In Free camera mode, hold the right Grip button and move your hand to drag and fine-tune your 3D position." },
+        { "vr_menu_live_spatial_scale", "Live character scale" },
+        { "vr_menu_live_ipd_scale", "Live IPD scale" },
+        { "vr_menu_live_spatial_auto", "Live auto head/move link" },
+        { "vr_menu_live_head_scale", "Live head move scale" },
+        { "vr_menu_live_move_scale", "Live free-cam speed scale" },
+        { "vr_menu_nonlive_spatial_scale", "Non-Live character scale" },
+        { "vr_menu_nonlive_ipd_scale", "Non-Live IPD scale" },
+        { "vr_menu_nonlive_spatial_auto", "Non-Live auto head/move link" },
+        { "vr_menu_nonlive_head_scale", "Non-Live head move scale" },
+        { "vr_menu_nonlive_move_scale", "Non-Live free-cam speed scale" },
+        { "vr_menu_spatial_scale_help", "Adjusts perceived character/world size (1.00x is life-size; larger values make characters look bigger)." },
+        { "vr_menu_ipd_scale_help", "Scales stereo eye separation (IPD). Lower values flatten depth; higher values strengthen depth." },
+        { "vr_menu_spatial_auto_help", "On: head movement and free-camera speed scale inversely with character scale. Off: adjust each multiplier manually." },
     };
 }

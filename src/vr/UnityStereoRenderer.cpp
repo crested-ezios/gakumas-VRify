@@ -7121,12 +7121,32 @@ void UnityStereoRenderer::EnsureSceneManagerApi() noexcept {
         FindMethodByName(klass, "get_loadedSceneCount", true, 0U));
     sceneManagerGetActiveSceneInjected_ = MethodReference(
         FindMethodByName(klass, "GetActiveScene_Injected", true, 1U));
+    sceneManagerGetSceneAtInjected_ = MethodReference(
+        FindMethodByName(klass, "GetSceneAt_Injected", true, 2U));
+    auto* sceneClass = Il2cppUtils::GetClass(
+        "UnityEngine.CoreModule.dll", "UnityEngine.SceneManagement", "Scene");
+    if (sceneClass == nullptr) {
+        sceneClass = Il2cppUtils::GetClass(
+            "UnityEngine.dll", "UnityEngine.SceneManagement", "Scene");
+    }
+    if (sceneClass != nullptr) {
+        sceneGetNameInternal_ = MethodReference(
+            ResolveStrictMethod("UnityEngine.CoreModule.dll",
+                "UnityEngine.SceneManagement", "Scene", "GetNameInternal",
+                true, "System.String", {"System.Int32"}));
+        if (!sceneGetNameInternal_.Ready()) {
+            sceneGetNameInternal_ = MethodReference(
+                FindMethodByName(sceneClass, "GetNameInternal", true, 1U));
+        }
+    }
     dump << " sceneCount="
          << (sceneManagerGetSceneCount_.Ready() ? "1" : "0")
          << " loadedCount="
          << (sceneManagerGetLoadedSceneCount_.Ready() ? "1" : "0")
          << " activeInjected="
-         << (sceneManagerGetActiveSceneInjected_.Ready() ? "1" : "0");
+         << (sceneManagerGetActiveSceneInjected_.Ready() ? "1" : "0")
+         << " sceneName="
+         << (sceneGetNameInternal_.Ready() ? "1" : "0");
     if (!sceneManagerGetSceneCount_.Ready() &&
         !sceneManagerGetActiveSceneInjected_.Ready()) {
         dump << " fallback=material-death";
@@ -7231,8 +7251,68 @@ void UnityStereoRenderer::RefreshSceneIdentity(const char* where) noexcept {
         }
     }
     activeSceneHandleKnown_ = gotHandle && handle != 0;
+    const auto readSceneName = [this](int sceneHandle) noexcept -> std::string {
+        if (sceneHandle == 0 || !sceneGetNameInternal_.HasInfo()) {
+            return {};
+        }
+        void* args[] = {&sceneHandle};
+        void* managed = nullptr;
+        if (!RuntimeInvoke(sceneGetNameInternal_, nullptr, args, &managed, nullptr) ||
+            managed == nullptr) {
+            return {};
+        }
+        try {
+            return reinterpret_cast<UnityResolve::UnityType::String*>(managed)->ToString();
+        } catch (...) {
+            return {};
+        }
+    };
+    const auto isLiveSceneName = [](std::string_view name) noexcept -> bool {
+        const auto iequals = [](std::string_view a, std::string_view b) noexcept {
+            if (a.size() != b.size()) return false;
+            for (std::size_t i = 0; i < a.size(); ++i) {
+                const unsigned char ca = static_cast<unsigned char>(a[i]);
+                const unsigned char cb = static_cast<unsigned char>(b[i]);
+                const unsigned char la = (ca >= 'A' && ca <= 'Z') ? static_cast<unsigned char>(ca + 32) : ca;
+                const unsigned char lb = (cb >= 'A' && cb <= 'Z') ? static_cast<unsigned char>(cb + 32) : cb;
+                if (la != lb) return false;
+            }
+            return true;
+        };
+        if (iequals(name, "Live")) {
+            return true;
+        }
+        constexpr std::string_view kLivePrefix = "env_3d_live_";
+        return name.size() >= kLivePrefix.size() &&
+            iequals(name.substr(0, kLivePrefix.size()), kLivePrefix);
+    };
     if (!gotCount && !gotHandle) {
         return;
+    }
+    const bool identityChanged = !sceneIdentityValid_ ||
+        sceneCount_ != sceneCount || loadedSceneCount_ != loadedCount ||
+        activeSceneHandle_ != handle;
+    if (identityChanged) {
+        std::string resolvedName = readSceneName(handle);
+        bool live = isLiveSceneName(resolvedName);
+        if (!live && sceneManagerGetSceneAtInjected_.Ready() && sceneCount > 1) {
+            using GetSceneAt = void (*)(int, void*, void*);
+            const int limit = std::min(sceneCount, 16);
+            for (int index = 0; index < limit; ++index) {
+                alignas(8) std::uint8_t itemBytes[16]{};
+                if (InvokeManagedVoid<GetSceneAt>(
+                        sceneManagerGetSceneAtInjected_, index, itemBytes)) {
+                    const int itemHandle = *reinterpret_cast<const int*>(itemBytes);
+                    if (isLiveSceneName(readSceneName(itemHandle))) {
+                        live = true;
+                        break;
+                    }
+                }
+            }
+        }
+        activeSceneName_ = std::move(resolvedName);
+        activeSceneIsLive_ = live;
+        gakumas::vr::PublishActiveSceneLive(live);
     }
     if (!sceneIdentityValid_) {
         sceneCount_ = sceneCount;
@@ -7243,7 +7323,9 @@ void UnityStereoRenderer::RefreshSceneIdentity(const char* where) noexcept {
             (where != nullptr ? where : "-") +
             " count=" + std::to_string(sceneCount) +
             " loaded=" + std::to_string(loadedCount) +
-            " handle=" + std::to_string(handle));
+            " handle=" + std::to_string(handle) +
+            " name=\"" + activeSceneName_ + "\"" +
+            " live=" + (activeSceneIsLive_ ? "1" : "0"));
         return;
     }
     if (sceneCount_ == sceneCount && loadedSceneCount_ == loadedCount &&
@@ -14435,6 +14517,15 @@ void UnityStereoRenderer::Log(std::string_view message) const noexcept {
 
 namespace {
 UnityStereoRenderer* g_stereoGpuPublishOwner = nullptr;
+std::atomic<bool> g_activeSceneIsLive{false};
+}
+
+void PublishActiveSceneLive(bool live) noexcept {
+    g_activeSceneIsLive.store(live, std::memory_order_release);
+}
+
+bool IsActiveSceneLive() noexcept {
+    return g_activeSceneIsLive.load(std::memory_order_acquire);
 }
 
 void BindStereoGpuPublishOwner(UnityStereoRenderer* renderer) noexcept {

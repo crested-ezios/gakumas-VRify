@@ -97,6 +97,19 @@ struct Pose {
     bool stripGameRoll = true,
     float eyeOffsetScale = -1.0F) noexcept;
 
+// Compose an eye or center pose with separate head-translation and eye-offset
+// (IPD) scales, and optional Roll isolation.
+[[nodiscard]] bool TryComposeGamePoseScaled(
+    const Pose& gameRequested,
+    const Pose& openXrBaseline,
+    const Vector3& openXrHeadCenterPosition,
+    const Pose& openXrCurrent,
+    float headTranslationScale,
+    float eyeOffsetScale,
+    Pose& composed,
+    bool isolateRoll,
+    bool stripGameRoll) noexcept;
+
 // Map a tracking-space hand displacement (OpenXR) into Unity camera-local
 // translation for World Grip movement (negated so pulling the world toward you
 // moves the viewpoint forward).

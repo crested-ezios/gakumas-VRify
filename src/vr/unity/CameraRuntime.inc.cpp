@@ -1030,6 +1030,9 @@
         commands.followSmoothing = vrcam::ReadFollowSmoothing();
         commands.turnMode = Config::vrCameraTurnMode;
         commands.turnSpeed = Config::vrCameraTurnSpeed;
+        const auto activeSpatial = Config::ResolveActiveSpatialScale(
+            gakumas::vr::IsActiveSceneLive());
+        commands.locomotionScale = activeSpatial.locomotionScale;
         const int menuModeRequest = vrcam::ConsumeVrFreeCameraModeRequest();
         if (menuModeRequest >= 0) {
             commands.hasModeRequest = true;
@@ -1091,7 +1094,7 @@
                         static_cast<void>(gakumas::vr::pose::TryMapWorldGripDelta(
                             worldGripDeltaOpenXr,
                             baseline.orientation,
-                            Config::vrWorldScale,
+                            activeSpatial.headTranslationScale,
                             commands.worldGripLocalDelta));
                     }
                 }
@@ -1323,7 +1326,10 @@
             rigPoseValid = false;
         }
         gakumas::vr::pose::StereoComposedPose composed{};
-        const float worldScale = Config::vrWorldScale;
+        const auto activeSpatial = Config::ResolveActiveSpatialScale(
+            gakumas::vr::IsActiveSceneLive());
+        const float worldScale = activeSpatial.headTranslationScale;
+        const float eyeOffsetScale = activeSpatial.eyeOffsetScale;
         const bool isolateRoll = Config::vrRollIsolation;
         const bool stripGameRoll = isolateRoll &&
             !(gakumas::vr::camera::ReadVrFreeCameraMode() ==
@@ -1342,7 +1348,8 @@
                 composed,
                 &admission,
                 isolateRoll,
-                stripGameRoll);
+                stripGameRoll,
+                eyeOffsetScale);
             if (result == gakumas::vr::pose::BridgeUpdateResult::BaselineLatched) {
                 std::ostringstream stream;
                 stream << "[VR][camera] HEAD_POSE_BASELINE_LATCHED session="

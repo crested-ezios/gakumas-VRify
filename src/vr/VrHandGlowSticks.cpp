@@ -1,6 +1,7 @@
 #include "VrHandGlowSticks.hpp"
 
 #include "SceneReadyGate.hpp"
+#include "UnityStereoRenderer.hpp"
 #include "VrRuntime.hpp"
 #include "config/VrifyConfig.hpp"
 #include "pose/HandPoseMailbox.hpp"
@@ -5226,7 +5227,8 @@ void TickHandGlowSticks(
         headsetPose,
         hmdOpenXrCenter,
         true,
-        GakumasLocal::Config::vrWorldScale);
+        GakumasLocal::Config::ResolveActiveSpatialScale(IsActiveSceneLive())
+            .headTranslationScale);
     if (!RefreshCrowdHandPosesFromMailbox()) {
         HideHands("pose-invalid");
         return;

@@ -808,6 +808,7 @@ void PersistMenuConfig(VrLog& log, const char* reason) {
     namespace Config = GakumasLocal::Config;
     Config::ClampVrEyeAaSettings();
     Config::ClampVrPointerSettings();
+    Config::ClampVrSpatialSettings();
     Config::vrStereoRenderScale =
         std::clamp(Config::vrStereoRenderScale, 0.25F, 1.5F);
     Config::vrEyeOutlineWidth =
@@ -1624,6 +1625,119 @@ bool PaintVrAaMenu(
                 std::string("[VR][menu] roll isolation=") +
                 (Config::vrRollIsolation ? "1" : "0"));
         }
+
+        const auto spatialResetSlider = [&](
+            const char* labelKey,
+            const char* helpKey,
+            float* value,
+            float minValue,
+            float maxValue,
+            const char* format,
+            const char* logName) {
+            bool reset = false;
+            SliderRow(
+                ts(labelKey), value, minValue, maxValue, format, true,
+                input.sticks, ts("vr_menu_reset"), &reset);
+            if (helpKey != nullptr) {
+                HelpLine(ts(helpKey));
+            }
+            if (reset) {
+                *value = 1.0F;
+                PersistMenuConfig(log, logName);
+            }
+        };
+
+        spatialResetSlider(
+            "vr_menu_live_spatial_scale",
+            "vr_menu_spatial_scale_help",
+            &Config::vrLiveSpatialScale,
+            pose::kMinSpatialPerceivedScale,
+            pose::kMaxSpatialPerceivedScale,
+            "%.2fx",
+            "live-spatial-scale-reset");
+        spatialResetSlider(
+            "vr_menu_live_ipd_scale",
+            "vr_menu_ipd_scale_help",
+            &Config::vrLiveIpdScale,
+            pose::kMinSpatialIpdScale,
+            pose::kMaxSpatialIpdScale,
+            "%.2fx",
+            "live-ipd-scale-reset");
+        const bool liveAutoBefore = Config::vrLiveSpatialAuto;
+        ToggleRow(
+            ts("vr_menu_live_spatial_auto"),
+            &Config::vrLiveSpatialAuto,
+            true,
+            ts("vr_menu_toggle_on"),
+            ts("vr_menu_toggle_off"));
+        HelpLine(ts("vr_menu_spatial_auto_help"));
+        if (liveAutoBefore != Config::vrLiveSpatialAuto) {
+            PersistMenuConfig(log, "live-spatial-auto");
+        }
+        if (!Config::vrLiveSpatialAuto) {
+            spatialResetSlider(
+                "vr_menu_live_head_scale",
+                nullptr,
+                &Config::vrLiveHeadScale,
+                pose::kMinSpatialManualScale,
+                pose::kMaxSpatialManualScale,
+                "%.2fx",
+                "live-head-scale-reset");
+            spatialResetSlider(
+                "vr_menu_live_move_scale",
+                nullptr,
+                &Config::vrLiveMoveScale,
+                pose::kMinSpatialManualScale,
+                pose::kMaxSpatialManualScale,
+                "%.2fx",
+                "live-move-scale-reset");
+        }
+
+        spatialResetSlider(
+            "vr_menu_nonlive_spatial_scale",
+            "vr_menu_spatial_scale_help",
+            &Config::vrNonLiveSpatialScale,
+            pose::kMinSpatialPerceivedScale,
+            pose::kMaxSpatialPerceivedScale,
+            "%.2fx",
+            "nonlive-spatial-scale-reset");
+        spatialResetSlider(
+            "vr_menu_nonlive_ipd_scale",
+            "vr_menu_ipd_scale_help",
+            &Config::vrNonLiveIpdScale,
+            pose::kMinSpatialIpdScale,
+            pose::kMaxSpatialIpdScale,
+            "%.2fx",
+            "nonlive-ipd-scale-reset");
+        const bool nonLiveAutoBefore = Config::vrNonLiveSpatialAuto;
+        ToggleRow(
+            ts("vr_menu_nonlive_spatial_auto"),
+            &Config::vrNonLiveSpatialAuto,
+            true,
+            ts("vr_menu_toggle_on"),
+            ts("vr_menu_toggle_off"));
+        HelpLine(ts("vr_menu_spatial_auto_help"));
+        if (nonLiveAutoBefore != Config::vrNonLiveSpatialAuto) {
+            PersistMenuConfig(log, "nonlive-spatial-auto");
+        }
+        if (!Config::vrNonLiveSpatialAuto) {
+            spatialResetSlider(
+                "vr_menu_nonlive_head_scale",
+                nullptr,
+                &Config::vrNonLiveHeadScale,
+                pose::kMinSpatialManualScale,
+                pose::kMaxSpatialManualScale,
+                "%.2fx",
+                "nonlive-head-scale-reset");
+            spatialResetSlider(
+                "vr_menu_nonlive_move_scale",
+                nullptr,
+                &Config::vrNonLiveMoveScale,
+                pose::kMinSpatialManualScale,
+                pose::kMaxSpatialManualScale,
+                "%.2fx",
+                "nonlive-move-scale-reset");
+        }
     }
 
     ImGui::SetCursorScreenPos(ImVec2(g_gridX, g_gridY + (g_gridRight ? g_gridPendingHeight : 0)));
@@ -1735,6 +1849,7 @@ bool PaintVrAaMenu(
             Config::vrHideUiTextureOverlay = true;
             Config::vrHandGlowSticks = false;
             Config::vrRollIsolation = true;
+            Config::ResetVrSpatialSettings();
             output.requestRenderScale = true;
             output.renderScale = Config::vrStereoRenderScale;
             PersistMenuConfig(log, "restore");
@@ -1804,6 +1919,7 @@ bool PaintVrAaMenu(
 
     Config::ClampVrEyeAaSettings();
     Config::ClampVrPointerSettings();
+    Config::ClampVrSpatialSettings();
     g_draftRenderScale = std::clamp(g_draftRenderScale, 0.25F, 1.5F);
     Config::vrStereoRenderScale =
         std::clamp(Config::vrStereoRenderScale, 0.25F, 1.5F);

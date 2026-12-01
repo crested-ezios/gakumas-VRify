@@ -46,7 +46,10 @@ BridgeUpdateResult RelativePoseBridge::UpdateStereo(
     StereoComposedPose& composed,
     const PoseAdmission* admission,
     bool isolateRoll,
-    bool stripGameRoll) noexcept {
+    bool stripGameRoll,
+    float eyeOffsetScale) noexcept {
+    const float resolvedEyeScale =
+        eyeOffsetScale >= 0.0F ? eyeOffsetScale : worldScale;
     const bool ticketValid = admission != nullptr &&
         SampleMatchesAdmission(sample, *admission);
     const bool timestampValid = admission == nullptr &&
@@ -56,7 +59,8 @@ BridgeUpdateResult RelativePoseBridge::UpdateStereo(
     if (!sample.valid || sample.viewCount != 2 ||
         (admission != nullptr ? !ticketValid : !timestampValid) ||
         (admission == nullptr && maximumAgeNanoseconds < 0) ||
-        !std::isfinite(worldScale) || worldScale < 0.0F) {
+        !std::isfinite(worldScale) || worldScale < 0.0F ||
+        !std::isfinite(resolvedEyeScale) || resolvedEyeScale < 0.0F) {
         Reset();
         return BridgeUpdateResult::Unavailable;
     }
@@ -81,12 +85,16 @@ BridgeUpdateResult RelativePoseBridge::UpdateStereo(
     }
 
     const auto compose = [&](const Pose& openXrPose, Pose& out) noexcept {
-        return isolateRoll
-            ? TryComposeGamePoseRollIsolated(
-                  gameRequested, baseline_, openXrPose, worldScale, out,
-                  stripGameRoll)
-            : TryComposeGamePose(
-                  gameRequested, baseline_, openXrPose, worldScale, out);
+        return TryComposeGamePoseScaled(
+            gameRequested,
+            baseline_,
+            currentCenter.position,
+            openXrPose,
+            worldScale,
+            resolvedEyeScale,
+            out,
+            isolateRoll,
+            stripGameRoll);
     };
 
     if (!compose(currentCenter, composed.center)) {

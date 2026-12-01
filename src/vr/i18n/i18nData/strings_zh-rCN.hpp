@@ -155,5 +155,18 @@ namespace I18nData {
         { "vr_menu_roll_isolation_help", "移除官方镜头的侧倾与进入 VR 时的初始歪头残留，防止转头时地平线歪斜晕眩，仅保留进入后的真实物理歪头动作。" },
         { "vr_menu_world_grip", "World Grip 空间拖拽" },
         { "vr_menu_world_grip_help", "在自由相机模式下，按住右手 Grip 抓握键并移动手部，即可在 3D 空间中拖拽微调观察位置。" },
+        { "vr_menu_live_spatial_scale", "Live 角色尺度" },
+        { "vr_menu_live_ipd_scale", "Live 瞳距倍率" },
+        { "vr_menu_live_spatial_auto", "Live 自动联动头部与移动" },
+        { "vr_menu_live_head_scale", "Live 头部移动倍率" },
+        { "vr_menu_live_move_scale", "Live 自由相机速度倍率" },
+        { "vr_menu_nonlive_spatial_scale", "非 Live 角色尺度" },
+        { "vr_menu_nonlive_ipd_scale", "非 Live 瞳距倍率" },
+        { "vr_menu_nonlive_spatial_auto", "非 Live 自动联动头部与移动" },
+        { "vr_menu_nonlive_head_scale", "非 Live 头部移动倍率" },
+        { "vr_menu_nonlive_move_scale", "非 Live 自由相机速度倍率" },
+        { "vr_menu_spatial_scale_help", "调整人物与世界的感知尺寸（1.00x 为等身比例；数值越大角色显得越大）。" },
+        { "vr_menu_ipd_scale_help", "调节双眼瞳距（IPD）缩放倍率。调小可减弱立体深感并减轻眼疲劳，调大增强立体纵深。" },
+        { "vr_menu_spatial_auto_help", "开启：头部位移与自由移动速度随角色尺度自动反比补偿。关闭：可分别手动微调头部与移动倍率。" },
     };
 }

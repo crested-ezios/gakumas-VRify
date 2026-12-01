@@ -427,6 +427,100 @@ bool TryComposeGamePoseRollIsolated(
     return IsFinite(composed.position) && IsFinite(composed.orientation);
 }
 
+bool TryComposeGamePoseScaled(
+    const Pose& gameRequested,
+    const Pose& openXrBaseline,
+    const Vector3& openXrHeadCenterPosition,
+    const Pose& openXrCurrent,
+    float headTranslationScale,
+    float eyeOffsetScale,
+    Pose& composed,
+    bool isolateRoll,
+    bool stripGameRoll) noexcept {
+    if (!IsFinite(gameRequested.position) || !IsFinite(openXrBaseline.position) ||
+        !IsFinite(openXrHeadCenterPosition) || !IsFinite(openXrCurrent.position) ||
+        !std::isfinite(headTranslationScale) || headTranslationScale < 0.0F ||
+        !std::isfinite(eyeOffsetScale) || eyeOffsetScale < 0.0F) {
+        return false;
+    }
+
+    Quaternion gameRotation{};
+    Quaternion baselineRotation{};
+    Quaternion currentRotation{};
+    if (!TryNormalize(gameRequested.orientation, gameRotation) ||
+        !TryNormalize(openXrBaseline.orientation, baselineRotation) ||
+        !TryNormalize(openXrCurrent.orientation, currentRotation)) {
+        return false;
+    }
+
+    Quaternion composedRotation{};
+    Quaternion translationBasis = gameRotation;
+    if (isolateRoll) {
+        const Pose originUnity = OpenXrToUnity({{}, baselineRotation});
+        const Pose currentUnity = OpenXrToUnity({{}, currentRotation});
+        float originYaw = 0.0F;
+        float originPitch = 0.0F;
+        float originRoll = 0.0F;
+        float currentYaw = 0.0F;
+        float currentPitch = 0.0F;
+        float currentRoll = 0.0F;
+        float gameYaw = 0.0F;
+        float gamePitch = 0.0F;
+        float gameRoll = 0.0F;
+        if (!TryDecomposeUnityYawPitchRoll(
+                originUnity.orientation, originYaw, originPitch, originRoll) ||
+            !TryDecomposeUnityYawPitchRoll(
+                currentUnity.orientation, currentYaw, currentPitch, currentRoll) ||
+            !TryDecomposeUnityYawPitchRoll(
+                gameRotation, gameYaw, gamePitch, gameRoll)) {
+            return false;
+        }
+        const float yawDelta = WrapPi(currentYaw - originYaw);
+        const float pitchDelta = currentPitch - originPitch;
+        const float rollDelta = WrapPi(currentRoll - originRoll);
+        const float finalYaw = gameYaw + yawDelta;
+        const float finalPitch = std::clamp(
+            gamePitch + pitchDelta, -kMaxPitchRadians, kMaxPitchRadians);
+        const float finalRoll =
+            stripGameRoll ? rollDelta : WrapPi(gameRoll + rollDelta);
+        if (!TryFromYawPitchRoll(finalYaw, finalPitch, finalRoll, composedRotation)) {
+            return false;
+        }
+        if (stripGameRoll &&
+            !TryFromYawPitchRoll(gameYaw, gamePitch, 0.0F, translationBasis)) {
+            return false;
+        }
+    } else {
+        const Quaternion inverseBaseline = Conjugate(baselineRotation);
+        const Quaternion relativeOpenXrRotation = Multiply(
+            inverseBaseline, currentRotation);
+        const Pose relativeUnityRot = OpenXrToUnity({{}, relativeOpenXrRotation});
+        if (!TryNormalize(
+                Multiply(gameRotation, relativeUnityRot.orientation),
+                composedRotation)) {
+            return false;
+        }
+    }
+
+    const Quaternion inverseBaseline = Conjugate(baselineRotation);
+    const Vector3 headDeltaOpenXr = Rotate(
+        inverseBaseline,
+        Subtract(openXrHeadCenterPosition, openXrBaseline.position));
+    const Vector3 eyeOffsetOpenXr = Rotate(
+        inverseBaseline,
+        Subtract(openXrCurrent.position, openXrHeadCenterPosition));
+    const Vector3 combinedOpenXr = Add(
+        Scale(headDeltaOpenXr, headTranslationScale),
+        Scale(eyeOffsetOpenXr, eyeOffsetScale));
+    const Pose localUnity = OpenXrToUnity({combinedOpenXr, {}});
+    const Vector3 worldOffset = Rotate(translationBasis, localUnity.position);
+    composed = {
+        Add(gameRequested.position, worldOffset),
+        composedRotation,
+    };
+    return IsFinite(composed.position) && IsFinite(composed.orientation);
+}
+
 bool TryMapWorldGripDelta(
     const Vector3& handDeltaOpenXr,
     const Quaternion& openXrBaselineOrientation,

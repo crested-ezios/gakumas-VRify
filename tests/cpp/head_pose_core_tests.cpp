@@ -1,5 +1,6 @@
 #include "../../src/vr/pose/PoseMath.hpp"
 #include "../../src/vr/pose/RelativePoseBridge.hpp"
+#include "../../src/vr/pose/SpatialScaleProfile.hpp"
 #include "../../src/vr/pose/StereoPoseMailbox.hpp"
 #include "../../src/vr/camera/ProjectionIntrinsics.hpp"
 
@@ -527,6 +528,63 @@ void TestRollIsolationComposition() {
     ExpectNear(roll, 0.0F, "bridge yaw keeps zero roll");
 }
 
+void TestSpatialScaleProfileAndIpd() {
+    using gakumas::vr::pose::ResolveSpatialScale;
+    using gakumas::vr::pose::SpatialScaleProfile;
+
+    // 1. Default profile produces identity 1.0x multipliers.
+    SpatialScaleProfile def{};
+    const auto defResolved = ResolveSpatialScale(def, 1.0F);
+    ExpectNear(defResolved.eyeOffsetScale, 1.0F, "default eyeOffsetScale");
+    ExpectNear(defResolved.headTranslationScale, 1.0F, "default headTranslationScale");
+    ExpectNear(defResolved.locomotionScale, 1.0F, "default locomotionScale");
+
+    // 2. Perceived scale 2.0x (bigger idols) auto-links head/move/eye to 0.5x,
+    //    while ipdScale 0.5x halves IPD independently (0.5 * 0.5 = 0.25x).
+    SpatialScaleProfile autoProfile{};
+    autoProfile.perceivedScale = 2.0F;
+    autoProfile.ipdScale = 0.5F;
+    autoProfile.autoLink = true;
+    const auto autoResolved = ResolveSpatialScale(autoProfile, 1.0F);
+    ExpectNear(autoResolved.headTranslationScale, 0.5F, "auto headScale = 1/2");
+    ExpectNear(autoResolved.locomotionScale, 0.5F, "auto moveScale = 1/2");
+    ExpectNear(autoResolved.eyeOffsetScale, 0.25F, "auto IPD = (1/2) * 0.5");
+
+    // 3. Manual mode uses independent head/move/IPD multipliers.
+    SpatialScaleProfile manualProfile{};
+    manualProfile.perceivedScale = 2.0F;
+    manualProfile.ipdScale = 1.5F;
+    manualProfile.autoLink = false;
+    manualProfile.headScale = 0.8F;
+    manualProfile.locomotionScale = 1.25F;
+    const auto manualResolved = ResolveSpatialScale(manualProfile, 1.0F);
+    ExpectNear(manualResolved.eyeOffsetScale, 1.5F, "manual eyeOffsetScale");
+    ExpectNear(manualResolved.headTranslationScale, 0.8F, "manual headScale");
+    ExpectNear(manualResolved.locomotionScale, 1.25F, "manual locomotionScale");
+
+    // 4. RelativePoseBridge applies headTranslationScale and eyeOffsetScale separately.
+    gakumas::vr::pose::RelativePoseBridge bridge;
+    gakumas::vr::pose::StereoComposedPose out{};
+    const Pose game{{10.0F, 2.0F, 3.0F}, {}};
+    auto s0 = MakeStereoSample(1, 1, 1'000'000LL, {0.0F, 0.0F, 0.0F});
+    Expect(bridge.UpdateStereo(game, s0, 1'000'000LL, 100'000'000LL, 0.5F, out, nullptr, true, true, 2.0F) ==
+               BridgeUpdateResult::BaselineLatched,
+           "spatial bridge latch");
+    // Baseline IPD half-width is 0.032m; with eyeOffsetScale=2.0 -> +-0.064m.
+    ExpectNear(out.eyes[0].position.x, 10.0F - 0.064F, "scaled left eye IPD");
+    ExpectNear(out.eyes[1].position.x, 10.0F + 0.064F, "scaled right eye IPD");
+
+    // Move head +0.40m in X; with headTranslationScale=0.5, center moves +0.20m
+    // while eye separation remains +-0.064m around center.
+    auto s1 = MakeStereoSample(1, 1, 2'000'000LL, {0.40F, 0.0F, 0.0F});
+    Expect(bridge.UpdateStereo(game, s1, 2'000'000LL, 100'000'000LL, 0.5F, out, nullptr, true, true, 2.0F) ==
+               BridgeUpdateResult::Applied,
+           "spatial bridge move");
+    ExpectNear(out.center.position.x, 10.20F, "head translation uses headScale=0.5");
+    ExpectNear(out.eyes[0].position.x, 10.20F - 0.064F, "left eye keeps scaled IPD after move");
+    ExpectNear(out.eyes[1].position.x, 10.20F + 0.064F, "right eye keeps scaled IPD after move");
+}
+
 int main() {
     TestCoordinateConversionAndComposition();
     TestOffsetPoseOnLocalX();
@@ -535,6 +593,7 @@ int main() {
     TestTicketAdmissionIgnoresWallClock();
     TestProjectionScalarIntrinsics();
     TestRollIsolationComposition();
+    TestSpatialScaleProfileAndIpd();
     std::cout << "Head-pose core tests passed.\n";
     return 0;
 }

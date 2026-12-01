@@ -400,6 +400,9 @@ VrFreeCameraUpdateResult VrFreeCameraRig::Update(
         }
     }
 
+    const float locomotionScale = std::isfinite(commands.locomotionScale)
+        ? std::clamp(commands.locomotionScale, 0.0F, 4.0F)
+        : 1.0F;
     switch (mode_) {
     case VrFreeCameraMode::Off:
         lastPoseValid_ = false;
@@ -427,7 +430,7 @@ VrFreeCameraUpdateResult VrFreeCameraRig::Update(
                 std::sin(moveYaw), 0.0F, std::cos(moveYaw)};
             const pose::Vector3 right{
                 std::cos(moveYaw), 0.0F, -std::sin(moveYaw)};
-            const float moveSpeed = kFreeMoveSpeed *
+            const float moveSpeed = kFreeMoveSpeed * locomotionScale *
                 (commands.sprintHeld ? kFreeSprintMultiplier : 1.0F);
             freePosition_ = Add(
                 freePosition_,
@@ -435,7 +438,7 @@ VrFreeCameraUpdateResult VrFreeCameraRig::Update(
                     Add(Scale(forward, leftY), Scale(right, leftX)),
                     moveSpeed * dt));
         }
-        const float verticalSpeed = kFreeVerticalSpeed *
+        const float verticalSpeed = kFreeVerticalSpeed * locomotionScale *
             (commands.sprintHeld ? kFreeSprintMultiplier : 1.0F);
         freePosition_.y += rightY * verticalSpeed * dt;
         if (pose::IsFinite(commands.worldGripLocalDelta) &&

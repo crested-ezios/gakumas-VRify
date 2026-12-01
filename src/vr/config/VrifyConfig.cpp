@@ -28,6 +28,16 @@ namespace GakumasLocal::Config {
     bool vrHeadPoseEnabled = false;
     bool vrRollIsolation = true;
     float vrWorldScale = 1.0F;
+    float vrLiveSpatialScale = 1.0F;
+    float vrLiveIpdScale = 1.0F;
+    bool vrLiveSpatialAuto = true;
+    float vrLiveHeadScale = 1.0F;
+    float vrLiveMoveScale = 1.0F;
+    float vrNonLiveSpatialScale = 1.0F;
+    float vrNonLiveIpdScale = 1.0F;
+    bool vrNonLiveSpatialAuto = true;
+    float vrNonLiveHeadScale = 1.0F;
+    float vrNonLiveMoveScale = 1.0F;
     bool vrStereoEnabled = false;
     float vrStereoRenderScale = 1.0F;
     bool vrStereoLandscapeOnly = false;
@@ -170,6 +180,66 @@ namespace GakumasLocal::Config {
             vrMenuLanguage, kVrMenuLanguageSystem, kVrMenuLanguageEn);
     }
 
+    void ResetVrSpatialSettings() {
+        vrLiveSpatialScale = 1.0F;
+        vrLiveIpdScale = 1.0F;
+        vrLiveSpatialAuto = true;
+        vrLiveHeadScale = 1.0F;
+        vrLiveMoveScale = 1.0F;
+        vrNonLiveSpatialScale = 1.0F;
+        vrNonLiveIpdScale = 1.0F;
+        vrNonLiveSpatialAuto = true;
+        vrNonLiveHeadScale = 1.0F;
+        vrNonLiveMoveScale = 1.0F;
+    }
+
+    void ClampVrSpatialSettings() {
+        using namespace gakumas::vr::pose;
+        const auto clampFloat = [](float value, float lo, float hi, float fallback) {
+            if (!std::isfinite(value)) {
+                return fallback;
+            }
+            return std::clamp(value, lo, hi);
+        };
+        vrWorldScale = clampFloat(
+            vrWorldScale, kMinSpatialPerceivedScale, kMaxSpatialPerceivedScale, 1.0F);
+        vrLiveSpatialScale = clampFloat(
+            vrLiveSpatialScale, kMinSpatialPerceivedScale, kMaxSpatialPerceivedScale, 1.0F);
+        vrLiveIpdScale = clampFloat(
+            vrLiveIpdScale, kMinSpatialIpdScale, kMaxSpatialIpdScale, 1.0F);
+        vrLiveHeadScale = clampFloat(
+            vrLiveHeadScale, kMinSpatialManualScale, kMaxSpatialManualScale, 1.0F);
+        vrLiveMoveScale = clampFloat(
+            vrLiveMoveScale, kMinSpatialManualScale, kMaxSpatialManualScale, 1.0F);
+        vrNonLiveSpatialScale = clampFloat(
+            vrNonLiveSpatialScale, kMinSpatialPerceivedScale, kMaxSpatialPerceivedScale, 1.0F);
+        vrNonLiveIpdScale = clampFloat(
+            vrNonLiveIpdScale, kMinSpatialIpdScale, kMaxSpatialIpdScale, 1.0F);
+        vrNonLiveHeadScale = clampFloat(
+            vrNonLiveHeadScale, kMinSpatialManualScale, kMaxSpatialManualScale, 1.0F);
+        vrNonLiveMoveScale = clampFloat(
+            vrNonLiveMoveScale, kMinSpatialManualScale, kMaxSpatialManualScale, 1.0F);
+    }
+
+    gakumas::vr::pose::ResolvedSpatialScale ResolveActiveSpatialScale(
+        bool isLiveScene) noexcept {
+        gakumas::vr::pose::SpatialScaleProfile profile{};
+        if (isLiveScene) {
+            profile.perceivedScale = vrLiveSpatialScale;
+            profile.ipdScale = vrLiveIpdScale;
+            profile.autoLink = vrLiveSpatialAuto;
+            profile.headScale = vrLiveHeadScale;
+            profile.locomotionScale = vrLiveMoveScale;
+        } else {
+            profile.perceivedScale = vrNonLiveSpatialScale;
+            profile.ipdScale = vrNonLiveIpdScale;
+            profile.autoLink = vrNonLiveSpatialAuto;
+            profile.headScale = vrNonLiveHeadScale;
+            profile.locomotionScale = vrNonLiveMoveScale;
+        }
+        return gakumas::vr::pose::ResolveSpatialScale(profile, vrWorldScale);
+    }
+
     namespace {
         nlohmann::json g_vrConfigDocument = nlohmann::json::object();
 
@@ -194,6 +264,7 @@ namespace GakumasLocal::Config {
             vrHeadPoseEnabled = false;
             vrRollIsolation = true;
             vrWorldScale = 1.0F;
+            ResetVrSpatialSettings();
             vrStereoEnabled = false;
             vrStereoRenderScale = 1.0F;
             vrStereoLandscapeOnly = false;
@@ -247,6 +318,16 @@ namespace GakumasLocal::Config {
             GetVrConfigItem(vrHeadPoseEnabled);
             GetVrConfigItem(vrRollIsolation);
             GetVrConfigItem(vrWorldScale);
+            GetVrConfigItem(vrLiveSpatialScale);
+            GetVrConfigItem(vrLiveIpdScale);
+            GetVrConfigItem(vrLiveSpatialAuto);
+            GetVrConfigItem(vrLiveHeadScale);
+            GetVrConfigItem(vrLiveMoveScale);
+            GetVrConfigItem(vrNonLiveSpatialScale);
+            GetVrConfigItem(vrNonLiveIpdScale);
+            GetVrConfigItem(vrNonLiveSpatialAuto);
+            GetVrConfigItem(vrNonLiveHeadScale);
+            GetVrConfigItem(vrNonLiveMoveScale);
             GetVrConfigItem(vrStereoEnabled);
             GetVrConfigItem(vrStereoRenderScale);
             GetVrConfigItem(vrStereoLandscapeOnly);
@@ -303,6 +384,7 @@ namespace GakumasLocal::Config {
             }
             ClampVrEyeAaSettings();
             ClampVrPointerSettings();
+            ClampVrSpatialSettings();
             ResetVrPointerSettings();
         }
 
@@ -324,6 +406,17 @@ namespace GakumasLocal::Config {
             SetVrConfigItem(vrHeadPoseEnabled);
             SetVrConfigItem(vrRollIsolation);
             SetVrConfigItem(vrWorldScale);
+            ClampVrSpatialSettings();
+            SetVrConfigItem(vrLiveSpatialScale);
+            SetVrConfigItem(vrLiveIpdScale);
+            SetVrConfigItem(vrLiveSpatialAuto);
+            SetVrConfigItem(vrLiveHeadScale);
+            SetVrConfigItem(vrLiveMoveScale);
+            SetVrConfigItem(vrNonLiveSpatialScale);
+            SetVrConfigItem(vrNonLiveIpdScale);
+            SetVrConfigItem(vrNonLiveSpatialAuto);
+            SetVrConfigItem(vrNonLiveHeadScale);
+            SetVrConfigItem(vrNonLiveMoveScale);
             SetVrConfigItem(vrStereoEnabled);
             SetVrConfigItem(vrStereoRenderScale);
             SetVrConfigItem(vrStereoLandscapeOnly);

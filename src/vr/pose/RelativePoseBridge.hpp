@@ -39,7 +39,8 @@ public:
         StereoComposedPose& composed,
         const PoseAdmission* admission = nullptr,
         bool isolateRoll = false,
-        bool stripGameRoll = true) noexcept;
+        bool stripGameRoll = true,
+        float eyeOffsetScale = -1.0F) noexcept;
 
     [[nodiscard]] bool TryGetBaseline(Pose& outBaseline) const noexcept;
 

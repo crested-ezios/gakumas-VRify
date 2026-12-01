@@ -304,6 +304,25 @@ void TestWorldGripTrackerAndFreeCameraMove() {
                "WorldGrip vertical delta raises rig Y");
 }
 
+void TestFreeCameraLocomotionScale() {
+    VrFreeCameraRig rig;
+    VrFreeCameraCommands commands;
+    commands.hasModeRequest = true;
+    commands.modeRequest = VrFreeCameraMode::Free;
+    commands.dtSeconds = 0.1F;
+    commands.locomotionScale = 0.5F;
+
+    const Pose gamePose{{0.0F, 1.0F, 0.0F}, {0.0F, 0.0F, 0.0F, 1.0F}};
+    auto res = rig.Update(commands, VrFreeCameraAnchor{}, gamePose, false, {});
+    commands.hasModeRequest = false;
+    commands.leftStickY = 1.0F;
+    res = rig.Update(commands, VrFreeCameraAnchor{}, gamePose, false, {});
+    ExpectNear(res.rigPose.position.z,
+               VrFreeCameraRig::kFreeMoveSpeed * 0.5F * 0.1F,
+               1e-4F,
+               "Free camera stick movement scales by locomotionScale=0.5");
+}
+
 } // namespace
 
 int main() {
@@ -314,6 +333,7 @@ int main() {
     TestHeadPivotPreservation();
     TestXButtonOffToFreeHandoffSeeding();
     TestWorldGripTrackerAndFreeCameraMove();
+    TestFreeCameraLocomotionScale();
     std::cout << "All free camera turn tests passed.\n";
     return 0;
 }

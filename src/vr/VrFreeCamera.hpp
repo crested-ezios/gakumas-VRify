@@ -131,6 +131,7 @@ struct VrFreeCameraCommands {
     FollowSmoothingSettings followSmoothing{};
     int turnMode = static_cast<int>(VrFreeCameraTurnMode::Smooth);
     float turnSpeed = 120.0F; // degrees per second for smooth turn
+    float locomotionScale = 1.0F;
     // Camera-local translation from World Grip drag (already scaled and negated).
     pose::Vector3 worldGripLocalDelta{};
 };

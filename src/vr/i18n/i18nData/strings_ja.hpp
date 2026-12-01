@@ -155,5 +155,18 @@ namespace I18nData {
         { "vr_menu_roll_isolation_help", "ゲームカメラの傾きとVR開始時の頭傾きの残留を除去し、首振り時の水平傾き酔いを防ぎます。開始後の実際の物理的な首傾げのみ残ります。" },
         { "vr_menu_world_grip", "ワールドグリップ移動" },
         { "vr_menu_world_grip_help", "フリーカメラモード中、右グリップを押しながら手を動かすと3D空間内で視点をドラッグ微調整できます。" },
+        { "vr_menu_live_spatial_scale", "ライブ キャラ尺度" },
+        { "vr_menu_live_ipd_scale", "ライブ 瞳孔間距離倍率" },
+        { "vr_menu_live_spatial_auto", "ライブ 頭/移動自動連動" },
+        { "vr_menu_live_head_scale", "ライブ 頭移動倍率" },
+        { "vr_menu_live_move_scale", "ライブ 移動速度倍率" },
+        { "vr_menu_nonlive_spatial_scale", "非ライブ キャラ尺度" },
+        { "vr_menu_nonlive_ipd_scale", "非ライブ 瞳孔間距離倍率" },
+        { "vr_menu_nonlive_spatial_auto", "非ライブ 頭/移動自動連動" },
+        { "vr_menu_nonlive_head_scale", "非ライブ 頭移動倍率" },
+        { "vr_menu_nonlive_move_scale", "非ライブ 移動速度倍率" },
+        { "vr_menu_spatial_scale_help", "キャラクターと世界の知覚サイズを調整します（1.00xが等身大。大きいほどキャラが大きく見えます）。" },
+        { "vr_menu_ipd_scale_help", "両目の間隔（IPD）倍率を調整します。下げると奥行き感が弱まり目の負担が減り、上げると立体感が強まります。" },
+        { "vr_menu_spatial_auto_help", "オン：頭の移動と移動速度をキャラ尺度の逆数で自動補正。オフ：頭と移動の倍率を個別に手動調整します。" },
     };
 }

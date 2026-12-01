@@ -1324,8 +1324,12 @@ private:
     MethodRef sceneManagerGetSceneCount_{};
     MethodRef sceneManagerGetLoadedSceneCount_{};
     MethodRef sceneManagerGetActiveSceneInjected_{};
+    MethodRef sceneManagerGetSceneAtInjected_{};
+    MethodRef sceneGetNameInternal_{};
     bool sceneManagerApiReady_ = false;
     bool sceneIdentityValid_ = false;
+    bool activeSceneIsLive_ = false;
+    std::string activeSceneName_{};
     bool outlineEmptyDiscoverLogged_ = false;
     bool sceneReadyParked_ = false;
     bool eyeArmHeld_ = false;
@@ -1384,5 +1388,7 @@ private:
 [[nodiscard]] bool GripUiTransparencyArmed() noexcept;
 void GripUiPassExecuteExit(
     void* pass, const UnityStereoRenderer::GripUiPassExecState& saved) noexcept;
+void PublishActiveSceneLive(bool live) noexcept;
+[[nodiscard]] bool IsActiveSceneLive() noexcept;
 
 } // namespace gakumas::vr
