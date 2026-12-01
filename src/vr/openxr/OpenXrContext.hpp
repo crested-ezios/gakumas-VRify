@@ -4,6 +4,7 @@
 #include "../FrameHitchProbe.hpp"
 #include "../PanelPlacement.hpp"
 #include "../PointerVisual.hpp"
+#include "../SceneDegradationPolicy.hpp"
 #include "../d3d11/StereoRenderMailbox.hpp"
 #include "../d3d11/VerticalFlipPass.hpp"
 #include "../d3d11/PointerAaPass.hpp"
@@ -709,6 +710,7 @@ private:
     std::uint64_t freshStereoSubmissionCount_ = 0;
     std::uint64_t repeatedStereoSubmissionCount_ = 0;
     bool repeatedStereoReuseLogged_ = false;
+    StereoFallbackFuse stereoFallbackFuse_{};
     d3d11::VerticalFlipPass projectionVerticalFlip_;
     ID3D11DeviceContext* sessionContext_ = nullptr;
     XrSwapchain pointerEyeSwapchain_ = XR_NULL_HANDLE;

@@ -437,9 +437,18 @@ OpenXrContext::FrameResult OpenXrContext::SubmitPrepared(
     bool menuReady = false;
     bool overlayReady = false;
     XrResult mirrorResult = XR_SUCCESS;
+    if (ConsumeStereoFallbackFuseReset()) {
+        stereoFallbackFuse_.Reset();
+        SetStereoFallbackFused(false);
+    }
     const d3d11::StereoRenderMailbox::Snapshot* stereoFrame =
         work->stereoBound ? &work->stereo : nullptr;
     if (frame.shouldRender) {
+        const bool stereoExpected = IsStereoExpectedByRenderer();
+        if (!stereoExpected && stereoFallbackFuse_.AttemptCount() > 0U &&
+            !stereoFallbackFuse_.IsFused()) {
+            stereoFallbackFuse_.Reset();
+        }
         const bool stereoFrameFresh = stereoFrame != nullptr &&
             !frame.referenceSpaceChanged &&
             stereoFrame->IsComplete() &&
@@ -450,6 +459,7 @@ OpenXrContext::FrameResult OpenXrContext::SubmitPrepared(
                 work->effectiveProjectionTrackingTimeFloor;
         const bool stereoSceneEligible = stereoProjectionEnabled_ &&
             !projectionDisabledForSession_.load(std::memory_order_acquire) &&
+            !stereoFallbackFuse_.IsFused() &&
             (!stereoLandscapeOnly_ || gpu.mirrorWidth >= gpu.mirrorHeight);
         if (stereoSceneEligible && stereoFrameFresh) {
             VR_PERF_SCOPE(projection, "xr.render-projection", [&](std::string_view line) noexcept { log.Write(line); });
@@ -462,6 +472,7 @@ OpenXrContext::FrameResult OpenXrContext::SubmitPrepared(
                 projectionDisabledForSession_.store(true, std::memory_order_release);
                 ResetProjectionSwapchain();
             } else {
+                stereoFallbackFuse_.ObserveHealthy();
                 work->projectionTracking = stereoFrame->trackingSample;
                 lastSubmittedStereoGeneration_ = stereoFrame->generation;
                 lastSubmittedStereoTrackingSample_ = stereoFrame->trackingSample;
@@ -497,6 +508,16 @@ OpenXrContext::FrameResult OpenXrContext::SubmitPrepared(
                 }
             }
         } else if (stereoSceneEligible) {
+            if (stereoExpected &&
+                stereoFallbackFuse_.ObserveMissing(frame.predictedDisplayTime)) {
+                SetStereoFallbackFused(true);
+                std::ostringstream fuseLog;
+                fuseLog << "[VR][stereo] STEREO_FALLBACK_FUSED frameId="
+                        << ticket.frameId
+                        << " attempts=" << stereoFallbackFuse_.AttemptCount()
+                        << " predictedDisplayTime=" << frame.predictedDisplayTime;
+                log.Write(fuseLog.str());
+            }
             std::ostringstream fallback;
             fallback << "[VR][stereo] PROJECTION_FALLBACK frameId=" << ticket.frameId
                      << " generation=0 reason=no-fresh-eyes predictedDisplayTime="

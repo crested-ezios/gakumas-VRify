@@ -7370,10 +7370,17 @@ void UnityStereoRenderer::RefreshSceneIdentity(const char* where) noexcept {
     InvalidateGripBlurDiscover("scene-identity");
     if (!keepArmed || sceneRemoved) {
         DropOutlineMaterialCache("scene-identity");
+        RequestStereoFallbackFuseReset();
+        checkedTargetPtr_ = nullptr;
+        cachedTargetDimsValid_ = false;
+        nextMediaProbeAt_ = {};
     }
     if (keepArmed) {
         return;
     }
+    stereoStartupGate_.Reset();
+    lastDegradationReason_ = SceneDegradationReason::Eligible;
+    lastDegradedSceneName_.clear();
     DropUiTextureOverlayCache("scene-identity");
     DropLiveCameraOverlayCache("scene-identity");
     DropCmovParticleCache("scene-identity");
@@ -12263,6 +12270,7 @@ void UnityStereoRenderer::Tick(
         Log("[VR][stereo] QUEUE_LADDER_BEGIN stages=A/B/C crashPolicy=preserve-first-fault");
     }
     if (releaseRequested_.load(std::memory_order_acquire)) {
+        SetStereoExpectedByRenderer(false);
         RetireSmaaT2xMotionCopyTargets("release-requested");
         smaaT2xMotionSourcesReadyForPair_ = false;
         if (smaaT2xPass_.IsPrepared()) {
@@ -12289,6 +12297,7 @@ void UnityStereoRenderer::Tick(
         return;
     }
     if (stage_ == LadderStage::Failed) {
+        SetStereoExpectedByRenderer(false);
         // Keep readiness following the selected Cinemachine output even while
         // the eye ladder is latched. This must precede the terminal return.
         if (latestSourceCamera_ != sourceCamera) {
@@ -12312,6 +12321,7 @@ void UnityStereoRenderer::Tick(
     // the source/left/right proof frame.
     if ((stage_ == LadderStage::StereoFull || sceneRecoveryValidation_) &&
         !SceneReadyAllowsStereoRender()) {
+        SetStereoExpectedByRenderer(false);
         if (stageArmed_ && !decisionPending_) {
             QueueStageDecision(false, "scene-ready-park");
         }
@@ -12341,6 +12351,7 @@ void UnityStereoRenderer::Tick(
         if (!eyeArmAwaitingSettle_) {
             ReleaseEyeArm("layout-ready");
         } else {
+            SetStereoExpectedByRenderer(false);
             if (stageArmed_ && !decisionPending_) {
                 QueueStageDecision(false, "scene-ineligible");
             }
@@ -12355,6 +12366,7 @@ void UnityStereoRenderer::Tick(
     }
     if (stage_ == LadderStage::Failed || stage_ == LadderStage::Complete ||
         releaseRequested_.load(std::memory_order_acquire)) {
+        SetStereoExpectedByRenderer(false);
         RestoreSourceCamera("stage-terminal");
         RestoreUiTextureOverlays("stage-terminal");
         return;
@@ -12389,6 +12401,53 @@ void UnityStereoRenderer::Tick(
         (latestSourceTarget_ != nullptr && latestSourceTarget_ != sourceTarget) ||
         (lastEligibleGeneration_ != 0U &&
          lastEligibleGeneration_ != spec.generation);
+    if (sourceBoundary) {
+        RequestStereoFallbackFuseReset();
+        checkedTargetPtr_ = nullptr;
+        cachedTargetDimsValid_ = false;
+        nextMediaProbeAt_ = {};
+    }
+    const SceneDegradationReason degradationReason =
+        EvaluateSceneStereoDegradation(
+            spec.mirrorWidth, spec.mirrorHeight, spec.mirrorLayoutGeneration,
+            sourceTarget);
+    if (degradationReason != SceneDegradationReason::Eligible) {
+        if (degradationReason != lastDegradationReason_ ||
+            activeSceneName_ != lastDegradedSceneName_) {
+            std::ostringstream degradedLog;
+            degradedLog
+                << "[VR][stereo] "
+                << (degradationReason == SceneDegradationReason::FallbackFused2D
+                        ? "SCENE_FUSED_TO_2D"
+                        : "SCENE_DEGRADED_TO_2D")
+                << " reason=" << SceneDegradationReasonName(degradationReason)
+                << " scene=\"" << activeSceneName_ << "\""
+                << " live=" << (activeSceneIsLive_ ? "1" : "0")
+                << " mirror=" << spec.mirrorWidth << "x" << spec.mirrorHeight
+                << " target=" << cachedTargetWidth_ << "x" << cachedTargetHeight_;
+            Log(degradedLog.str());
+            lastDegradationReason_ = degradationReason;
+            lastDegradedSceneName_ = activeSceneName_;
+        }
+        SetStereoExpectedByRenderer(false);
+        ApplySceneIneligible();
+        return;
+    }
+    if (lastDegradationReason_ != SceneDegradationReason::Eligible) {
+        Log("[VR][stereo] SCENE_ELIGIBILITY_RESTORED scene=\"" +
+            activeSceneName_ + "\"");
+        lastDegradationReason_ = SceneDegradationReason::Eligible;
+        lastDegradedSceneName_.clear();
+    }
+    if (!stereoStartupGate_.Observe(
+            activeSceneHandle_, sourceCamera, sourceTarget,
+            spec.mirrorWidth, spec.mirrorHeight)) {
+        latestSourceCamera_ = sourceCamera;
+        latestSourceTarget_ = sourceTarget;
+        lastEligibleGeneration_ = spec.generation;
+        SetStereoExpectedByRenderer(false);
+        return;
+    }
     if (sourceBoundary && latestSourceCamera_ != nullptr &&
         latestSourceCamera_ != sourceCamera) {
         RestoreSourceCamera("source-boundary");
@@ -12435,6 +12494,10 @@ void UnityStereoRenderer::Tick(
     DiscoverCmovParticles();
     HideCmovParticlesForEyes();
     if (stageArmed_ || decisionPending_ || publishPending_) {
+        SetStereoExpectedByRenderer(
+            stage_ == LadderStage::StereoFull &&
+            SceneReadyAllowsStereoPublish() &&
+            !releaseRequested_.load(std::memory_order_acquire));
         return;
     }
     ArmCurrentStage(sourceCamera, frame, latestTargetSpec_);
@@ -12442,6 +12505,10 @@ void UnityStereoRenderer::Tick(
         MaybeLogPortraitArmed(sourceCamera);
     }
     SyncSourceCameraSuppression(sourceCamera);
+    SetStereoExpectedByRenderer(
+        stage_ == LadderStage::StereoFull &&
+        SceneReadyAllowsStereoPublish() &&
+        !releaseRequested_.load(std::memory_order_acquire));
 }
 
 void UnityStereoRenderer::OnBeginContext() noexcept {
@@ -12621,7 +12688,166 @@ void UnityStereoRenderer::QueueStageDecision(
     decisionReason_ = reason != nullptr ? reason : "unknown";
 }
 
+SceneDegradationReason UnityStereoRenderer::EvaluateSceneStereoDegradation(
+    std::uint32_t mirrorWidth,
+    std::uint32_t mirrorHeight,
+    std::uint64_t mirrorLayoutGeneration,
+    void* sourceTarget) noexcept {
+    if (IsStereoFallbackFused()) {
+        return SceneDegradationReason::FallbackFused2D;
+    }
+
+    if (!renderTextureDimResolved_) {
+        renderTextureDimResolved_ = true;
+        renderTextureGetWidth_ = MethodReference(ResolveStrictMethod(
+            "UnityEngine.CoreModule.dll", "UnityEngine", "RenderTexture",
+            "get_width", false, "System.Int32", {}));
+        renderTextureGetHeight_ = MethodReference(ResolveStrictMethod(
+            "UnityEngine.CoreModule.dll", "UnityEngine", "RenderTexture",
+            "get_height", false, "System.Int32", {}));
+    }
+
+    if (sourceTarget == nullptr || !IsUnityManagedObjectAlive(sourceTarget)) {
+        checkedTargetPtr_ = nullptr;
+        checkedMirrorLayoutGen_ = mirrorLayoutGeneration;
+        cachedTargetWidth_ = 0U;
+        cachedTargetHeight_ = 0U;
+        cachedTargetDimsValid_ = false;
+    } else if (sourceTarget != checkedTargetPtr_ ||
+               mirrorLayoutGeneration != checkedMirrorLayoutGen_) {
+        checkedTargetPtr_ = sourceTarget;
+        checkedMirrorLayoutGen_ = mirrorLayoutGeneration;
+        cachedTargetWidth_ = 0U;
+        cachedTargetHeight_ = 0U;
+        cachedTargetDimsValid_ = false;
+        if (renderTextureGetWidth_.Ready() && renderTextureGetHeight_.Ready()) {
+            using GetInt = std::int32_t (*)(void*, void*);
+            std::int32_t targetW = 0;
+            std::int32_t targetH = 0;
+            if (InvokeManagedResult<std::int32_t, GetInt>(
+                    renderTextureGetWidth_, &targetW, sourceTarget) &&
+                InvokeManagedResult<std::int32_t, GetInt>(
+                    renderTextureGetHeight_, &targetH, sourceTarget) &&
+                targetW > 0 && targetH > 0) {
+                cachedTargetWidth_ = static_cast<std::uint32_t>(targetW);
+                cachedTargetHeight_ = static_cast<std::uint32_t>(targetH);
+                cachedTargetDimsValid_ = true;
+            }
+        }
+    }
+
+    const auto now = std::chrono::steady_clock::now();
+    if (now >= nextMediaProbeAt_) {
+        nextMediaProbeAt_ = now + std::chrono::milliseconds(500);
+        cachedFullscreenVideo_ = false;
+        cachedActiveWebView_ = false;
+
+        if (!videoProbeAttempted_) {
+            videoProbeAttempted_ = true;
+            auto* videoKlass = Il2cppUtils::GetClass(
+                "UnityEngine.VideoModule.dll", "UnityEngine.Video", "VideoPlayer");
+            if (videoKlass != nullptr) {
+                videoPlayerClass_ = videoKlass;
+                videoPlayerIsPlaying_ = MethodReference(ResolveStrictMethod(
+                    "UnityEngine.VideoModule.dll", "UnityEngine.Video",
+                    "VideoPlayer", "get_isPlaying", false, "System.Boolean", {}));
+                videoPlayerRenderMode_ = MethodReference(ResolveStrictMethod(
+                    "UnityEngine.VideoModule.dll", "UnityEngine.Video",
+                    "VideoPlayer", "get_renderMode", false,
+                    "UnityEngine.Video.VideoRenderMode", {}));
+            }
+        }
+        if (videoPlayerClass_ != nullptr && videoPlayerIsPlaying_.Ready()) {
+            using GetBool = bool (*)(void*, void*);
+            using GetInt = std::int32_t (*)(void*, void*);
+            for (void* player : FindManagedObjectsOfType(
+                     static_cast<UnityResolve::Class*>(videoPlayerClass_))) {
+                if (player == nullptr || !IsUnityManagedObjectAlive(player)) {
+                    continue;
+                }
+                bool playing = false;
+                if (!InvokeManagedResult<bool, GetBool>(
+                        videoPlayerIsPlaying_, &playing, player) ||
+                    !playing) {
+                    continue;
+                }
+                if (!videoPlayerRenderMode_.Ready()) {
+                    cachedFullscreenVideo_ = true;
+                    break;
+                }
+                std::int32_t renderMode = -1;
+                if (InvokeManagedResult<std::int32_t, GetInt>(
+                        videoPlayerRenderMode_, &renderMode, player) &&
+                    (renderMode == 0 || renderMode == 1)) {
+                    cachedFullscreenVideo_ = true;
+                    break;
+                }
+            }
+        }
+
+        if (GetModuleHandleW(L"VuplexWebViewWindows.dll") != nullptr) {
+            if (!vuplexProbeAttempted_) {
+                vuplexProbeAttempted_ = true;
+                vuplexCanvasViewClass_ = Il2cppUtils::GetClass(
+                    "Vuplex.WebView.dll", "Vuplex.WebView", "CanvasWebViewPrefab");
+                if (vuplexCanvasViewClass_ == nullptr) {
+                    vuplexCanvasViewClass_ = Il2cppUtils::GetClass(
+                        "Vuplex.WebView.dll", "Vuplex.WebView", "WebViewPrefab");
+                }
+            }
+            if (vuplexCanvasViewClass_ != nullptr) {
+                using GetObject = void* (*)(void*, void*);
+                using GetBool = bool (*)(void*, void*);
+                for (void* webview : FindManagedObjectsOfType(
+                         static_cast<UnityResolve::Class*>(vuplexCanvasViewClass_))) {
+                    if (webview == nullptr || !IsUnityManagedObjectAlive(webview)) {
+                        continue;
+                    }
+                    bool enabled = true;
+                    if (api_.behaviourGetEnabled.Ready() &&
+                        InvokeManagedResult<bool, GetBool>(
+                            api_.behaviourGetEnabled, &enabled, webview) &&
+                        !enabled) {
+                        continue;
+                    }
+                    if (api_.componentGetGameObject.Ready() &&
+                        api_.gameObjectGetActiveSelf.Ready()) {
+                        void* go = nullptr;
+                        bool activeSelf = true;
+                        if (InvokeManagedResult<void*, GetObject>(
+                                api_.componentGetGameObject, &go, webview) &&
+                            go != nullptr && IsUnityManagedObjectAlive(go) &&
+                            InvokeManagedResult<bool, GetBool>(
+                                api_.gameObjectGetActiveSelf, &activeSelf, go) &&
+                            !activeSelf) {
+                            continue;
+                        }
+                    }
+                    cachedActiveWebView_ = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    SceneStereoObservation observation{};
+    observation.sceneName = activeSceneName_;
+    observation.isLiveScene = activeSceneIsLive_;
+    observation.hasFullscreenVideo = cachedFullscreenVideo_;
+    observation.hasActiveWebView = cachedActiveWebView_;
+    observation.hasSourceTarget = cachedTargetDimsValid_;
+    observation.targetWidth = cachedTargetWidth_;
+    observation.targetHeight = cachedTargetHeight_;
+    observation.screenWidth = mirrorWidth;
+    observation.screenHeight = mirrorHeight;
+    return ClassifySceneStereoEligibility(observation);
+}
+
 void UnityStereoRenderer::ApplySceneIneligible() noexcept {
+    SetStereoExpectedByRenderer(false);
+    stereoStartupGate_.Reset();
+    checkedTargetPtr_ = nullptr;
+    cachedTargetDimsValid_ = false;
     RestoreSourceCamera("scene-ineligible");
     DropUiTextureOverlayCache("scene-ineligible");
     DropLiveCameraOverlayCache("scene-ineligible");
@@ -14178,6 +14404,9 @@ bool UnityStereoRenderer::RetireFailedSceneResources() noexcept {
     // Serialize against the graphics callback as well as the Unity SRP loop.
     // No pending old-scene lease can publish after this invalidation.
     std::lock_guard execution(gpuExecutionMutex_);
+    SetStereoExpectedByRenderer(false);
+    stereoStartupGate_.Reset();
+    RequestStereoFallbackFuseReset();
     InvalidateUnityStereoFrame();
     pendingGpuFailure_.store(nullptr, std::memory_order_release);
     ResetAllNativeTextureLeases();

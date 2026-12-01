@@ -1,5 +1,6 @@
 #include "VrRuntime.hpp"
 
+#include "SceneDegradationPolicy.hpp"
 #include "StereoGpuPublish.hpp"
 #include "PerformanceProbe.hpp"
 #include "VrVersion.hpp"
@@ -275,7 +276,9 @@ bool VrRuntime::Start(VrRuntimeConfig config, HookRegistrar registrar) {
         return false;
     }
     if (!endDispatch_.Reset()) return false;
-    confirmedMirrorLayout_.store(0, std::memory_order_release);
+    ClearConfirmedMirrorLayout();
+    SetStereoExpectedByRenderer(false);
+    RequestStereoFallbackFuseReset();
     if (!config.enabled) {
         config_ = std::move(config);
         state_.store(VrRuntimeState::Disabled, std::memory_order_release);
@@ -414,7 +417,9 @@ void VrRuntime::Stop() noexcept {
     std::unique_lock lifecycleLock(lifecycleMutex_);
     stopRequested_.store(true, std::memory_order_release);
     endDispatch_.Close();
-    confirmedMirrorLayout_.store(0, std::memory_order_release);
+    ClearConfirmedMirrorLayout();
+    SetStereoExpectedByRenderer(false);
+    RequestStereoFallbackFuseReset();
     poseMailbox_.Invalidate();
     stereoRenderMailbox_.Invalidate();
     stopChanged_.notify_all();
@@ -915,7 +920,7 @@ void VrRuntime::WorkerMain() noexcept {
     // These operations are noexcept and intentionally run for every normal or
     // exceptional worker exit. Keeping the boundary here prevents a diagnostic
     // allocation failure from terminating the host game.
-    confirmedMirrorLayout_.store(0, std::memory_order_release);
+    ClearConfirmedMirrorLayout();
     poseMailbox_.Invalidate();
     stereoRenderMailbox_.Invalidate();
     cameraInputMailbox_.Invalidate();
@@ -940,7 +945,7 @@ void VrRuntime::WorkerMainImpl() {
         &PaintVrAaMenu, &ShutdownVrAaMenu, &FlushVrAaMenuConfigSave);
     openXr_.SetGameQuitHook(&HandleMenuGameQuit);
     openXr_.SetPanelOverlayHooks(&PaintVrPanelOverlay);
-    confirmedMirrorLayout_.store(0, std::memory_order_release);
+    ClearConfirmedMirrorLayout();
     std::uint64_t capturedGeneration = 0;
     bool headsetWaitWasLogged = false;
 
@@ -1150,7 +1155,7 @@ void VrRuntime::WorkerMainImpl() {
             openxr::OpenXrContext::EventResult eventResult =
                 sessionEventSnapshot_.load(std::memory_order_acquire);
             if (eventResult == openxr::OpenXrContext::EventResult::SessionExiting) {
-                confirmedMirrorLayout_.store(0, std::memory_order_release);
+                ClearConfirmedMirrorLayout();
                 if (restartGraphicsSession && !graphicsRestartExitRequested) {
                     restartGraphicsSession = false;
                     log_.Write(
@@ -1188,7 +1193,7 @@ void VrRuntime::WorkerMainImpl() {
             }
 
             if (!sessionRunningSnapshot_.load(std::memory_order_acquire)) {
-                confirmedMirrorLayout_.store(0, std::memory_order_release);
+                ClearConfirmedMirrorLayout();
                 if (gameQuitRequested_.load(std::memory_order_acquire)) {
                     break;
                 }
@@ -1212,7 +1217,7 @@ void VrRuntime::WorkerMainImpl() {
                     sourceDevice->Release();
                 }
                 if (sessionGraphics_.device != nullptr && !sourceDeviceMatches) {
-                    confirmedMirrorLayout_.store(0, std::memory_order_release);
+                    ClearConfirmedMirrorLayout();
                     log_.Write(
                         "[VR][display] Unity D3D11 device changed; requesting "
                         "an orderly OpenXR graphics-session rebuild");
@@ -1226,7 +1231,7 @@ void VrRuntime::WorkerMainImpl() {
                 }
             } else if (!unityDriving_.load(std::memory_order_acquire) &&
                        !activeSourceFrame_.IsComplete()) {
-                confirmedMirrorLayout_.store(0, std::memory_order_release);
+                ClearConfirmedMirrorLayout();
                 log_.Write(
                     "[VR][display] Unity mirror frame became unavailable before "
                     "the frame loop started; requesting a graphics-session rebuild");
@@ -1235,14 +1240,15 @@ void VrRuntime::WorkerMainImpl() {
                 restartGraphicsSession = true;
                 continue;
             }
-            confirmedMirrorLayout_.store(
+            StoreConfirmedMirrorLayout(
                 ConfirmedMirrorLayoutState(
                     latestSourceAvailable,
                     activeSourceFrame_.layoutTransitionPending,
                     activeSourceFrame_.layoutGeneration,
                     activeSourceFrame_.description.Width,
                     activeSourceFrame_.description.Height),
-                std::memory_order_release);
+                activeSourceFrame_.description.Width,
+                activeSourceFrame_.description.Height);
             if (!unityDriving_.load(std::memory_order_acquire)) {
                 static auto nextDriveWaitLog =
                     std::chrono::steady_clock::time_point::min();
@@ -1291,7 +1297,7 @@ void VrRuntime::WorkerMainImpl() {
             prepareTicket_ = {};
             (void)endDispatch_.Reset();
             input::ClearUnityPointerLease();
-            confirmedMirrorLayout_.store(0, std::memory_order_release);
+            ClearConfirmedMirrorLayout();
             if (!openXr_.ResetGraphicsSession(log_)) {
                 lastOpenXrResult_.store(
                     openXr_.LastResult(), std::memory_order_release);
@@ -1329,14 +1335,15 @@ bool VrRuntime::RefreshMirrorSource() {
         return false;
     }
     activeSourceFrame_ = std::move(latest);
-    confirmedMirrorLayout_.store(
+    StoreConfirmedMirrorLayout(
         ConfirmedMirrorLayoutState(
             true,
             activeSourceFrame_.layoutTransitionPending,
             activeSourceFrame_.layoutGeneration,
             activeSourceFrame_.description.Width,
             activeSourceFrame_.description.Height),
-        std::memory_order_release);
+        activeSourceFrame_.description.Width,
+        activeSourceFrame_.description.Height);
     return true;
 }
 
@@ -1576,7 +1583,7 @@ bool VrRuntime::ProcessUnityEvents() noexcept {
     }
     const std::uint64_t runGeneration = openXr_.SessionRunGeneration();
     if (runGeneration != observedRunGeneration_) {
-        confirmedMirrorLayout_.store(0, std::memory_order_release);
+        ClearConfirmedMirrorLayout();
         poseMailbox_.Invalidate(
             runGeneration,
             static_cast<std::int32_t>(openXr_.ActiveReferenceSpaceType()));
@@ -1684,6 +1691,9 @@ void VrRuntime::OnUnityWaitPhase() noexcept {
 
 bool VrRuntime::ShouldDeferStereoSubmit() const noexcept {
     if (ticketBegun_) {
+        return false;
+    }
+    if (config_.stereoProjectionEnabled && IsStereoFallbackFused()) {
         return false;
     }
     if (!config_.stereoProjectionEnabled || !prepareFrame_.shouldRender) {
@@ -1942,7 +1952,7 @@ void VrRuntime::SetState(VrRuntimeState state) {
 
 void VrRuntime::Fault(std::string_view reason) {
     unavailableReason_.store(VrUnavailableReason::None);
-    confirmedMirrorLayout_.store(0, std::memory_order_release);
+    ClearConfirmedMirrorLayout();
     poseMailbox_.Invalidate();
     stereoRenderMailbox_.Invalidate();
     state_.store(VrRuntimeState::Faulted, std::memory_order_release);
@@ -1992,12 +2002,32 @@ bool VrRuntime::ReadLatestStereoPose(
     return poseMailbox_.Read(sample);
 }
 
+void VrRuntime::StoreConfirmedMirrorLayout(
+    std::uint64_t state,
+    std::uint32_t width,
+    std::uint32_t height) noexcept {
+    if (state == 0) {
+        confirmedMirrorWidth_.store(0, std::memory_order_release);
+        confirmedMirrorHeight_.store(0, std::memory_order_release);
+    } else {
+        confirmedMirrorWidth_.store(width, std::memory_order_release);
+        confirmedMirrorHeight_.store(height, std::memory_order_release);
+    }
+    confirmedMirrorLayout_.store(state, std::memory_order_release);
+}
+
+void VrRuntime::ClearConfirmedMirrorLayout() noexcept {
+    StoreConfirmedMirrorLayout(0, 0, 0);
+}
+
 VrRuntime::StereoRenderTargetSpec VrRuntime::ReadStereoRenderTargetSpec() const noexcept {
     StereoRenderTargetSpec spec;
     const std::uint64_t confirmedLayout =
         confirmedMirrorLayout_.load(std::memory_order_acquire);
     spec.eyeWidth = stereoEyeWidth_.load(std::memory_order_acquire);
     spec.eyeHeight = stereoEyeHeight_.load(std::memory_order_acquire);
+    spec.mirrorWidth = confirmedMirrorWidth_.load(std::memory_order_acquire);
+    spec.mirrorHeight = confirmedMirrorHeight_.load(std::memory_order_acquire);
     spec.generation = stereoTargetGeneration_.load(std::memory_order_acquire);
     spec.mirrorLayoutGeneration =
         ConfirmedMirrorLayoutGeneration(confirmedLayout);

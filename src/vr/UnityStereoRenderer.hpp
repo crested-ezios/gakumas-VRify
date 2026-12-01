@@ -1,6 +1,7 @@
 #pragma once
 
 #include "camera/FovEquivalence.hpp"
+#include "SceneDegradationPolicy.hpp"
 #include "SceneFailureRecovery.hpp"
 #include "d3d11/SmaaT2xPass.hpp"
 #include "d3d11/SmaaT2xJitter.hpp"
@@ -481,6 +482,11 @@ private:
         bool* vpOut,
         const char** skipOut) noexcept;
     [[nodiscard]] bool IsMatcapFrameVpSwapEligible() noexcept;
+    [[nodiscard]] SceneDegradationReason EvaluateSceneStereoDegradation(
+        std::uint32_t mirrorWidth,
+        std::uint32_t mirrorHeight,
+        std::uint64_t mirrorLayoutGeneration,
+        void* sourceTarget) noexcept;
     [[nodiscard]] bool TryCurrentToonLightingPose(pose::Pose& out) noexcept;
     void RefreshToonLightingState() noexcept;
     [[nodiscard]] bool TrySelectToonActor(
@@ -1373,6 +1379,27 @@ private:
     std::uint64_t sourceToEyeProjectionRevision_ = 0;
     void* sourceToEyeProjectionCamera_ = nullptr;
     void* latestSourceVolumeStack_ = nullptr;
+    MethodRef renderTextureGetWidth_{};
+    MethodRef renderTextureGetHeight_{};
+    bool renderTextureDimResolved_ = false;
+    void* checkedTargetPtr_ = nullptr;
+    std::uint64_t checkedMirrorLayoutGen_ = 0;
+    std::uint32_t cachedTargetWidth_ = 0;
+    std::uint32_t cachedTargetHeight_ = 0;
+    bool cachedTargetDimsValid_ = false;
+    bool videoProbeAttempted_ = false;
+    void* videoPlayerClass_ = nullptr;
+    MethodRef videoPlayerIsPlaying_{};
+    MethodRef videoPlayerRenderMode_{};
+    bool vuplexProbeAttempted_ = false;
+    void* vuplexCanvasViewClass_ = nullptr;
+    std::chrono::steady_clock::time_point nextMediaProbeAt_{};
+    bool cachedFullscreenVideo_ = false;
+    bool cachedActiveWebView_ = false;
+    StereoStartupStabilityGate stereoStartupGate_{2U};
+    SceneDegradationReason lastDegradationReason_ =
+        SceneDegradationReason::Eligible;
+    std::string lastDegradedSceneName_{};
     UnityStereoCameraFrame latestFrame_{};
     TargetSpecSnapshot latestTargetSpec_{};
     const char* failureStage_ = nullptr;

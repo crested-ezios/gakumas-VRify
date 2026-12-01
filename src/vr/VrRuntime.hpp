@@ -78,6 +78,8 @@ public:
         bool landscape = false;
         std::uint32_t eyeWidth = 0;
         std::uint32_t eyeHeight = 0;
+        std::uint32_t mirrorWidth = 0;
+        std::uint32_t mirrorHeight = 0;
         std::uint64_t generation = 0;
         std::uint64_t mirrorLayoutGeneration = 0;
     };
@@ -199,6 +201,8 @@ private:
     // orientation coherent for Unity's render thread. Zero means that the
     // latest capture is unavailable or is still proving a layout transition.
     std::atomic<std::uint64_t> confirmedMirrorLayout_{0};
+    std::atomic<std::uint32_t> confirmedMirrorWidth_{0};
+    std::atomic<std::uint32_t> confirmedMirrorHeight_{0};
     // Game thread writes (SetGripPanelTransparent), worker reads per frame.
     std::atomic<bool> gripPanelTransparent_{false};
     std::uint64_t lastLoggedProjectionFrameGeneration_ = 0;
@@ -243,6 +247,11 @@ private:
     void PublishPreparedOutputs(std::uint64_t runGeneration);
     void NoteSubmittedOutputs(
         const openxr::OpenXrContext::StereoFrame& frame, std::uint64_t runGeneration);
+    void StoreConfirmedMirrorLayout(
+        std::uint64_t state,
+        std::uint32_t width,
+        std::uint32_t height) noexcept;
+    void ClearConfirmedMirrorLayout() noexcept;
     bool RefreshMirrorSource();
     bool ProcessUnityEvents() noexcept;
     frame::FrameEndDispatch endDispatch_;

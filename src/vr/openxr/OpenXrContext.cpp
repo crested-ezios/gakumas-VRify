@@ -512,6 +512,8 @@ OpenXrContext::SessionResult OpenXrContext::CreateD3D11Session(
     stereoLandscapeOnly_ = stereoLandscapeOnly;
     stereoRenderScale_ = std::clamp(stereoRenderScale, 0.25F, 1.5F);
     projectionDisabledForSession_ = false;
+    stereoFallbackFuse_.Reset();
+    SetStereoFallbackFused(false);
 
     ID3D11DeviceContext* immediateContext = nullptr;
     device->GetImmediateContext(&immediateContext);
@@ -4156,6 +4158,8 @@ void OpenXrContext::ResetSessionChildren() noexcept {
 
 void OpenXrContext::ClearSessionState() noexcept {
     ResetFrameProtocol();
+    stereoFallbackFuse_.Reset();
+    SetStereoFallbackFused(false);
     session_ = XR_NULL_HANDLE;
     sessionState_ = XR_SESSION_STATE_UNKNOWN;
     sessionRunning_ = false;
@@ -4163,6 +4167,8 @@ void OpenXrContext::ClearSessionState() noexcept {
     sessionRunGeneration_ = 0;
     environmentBlendMode_ = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
     projectionDisabledForSession_ = false;
+    stereoFallbackFuse_.Reset();
+    SetStereoFallbackFused(false);
     if (sessionDevice_ != nullptr) {
         sessionDevice_->Release();
         sessionDevice_ = nullptr;
