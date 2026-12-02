@@ -1,4 +1,5 @@
 #include "GakuPlugin.h"
+#include "GakuPluginMetadata.h"
 #include "GakuPaths.h"
 #include "GakuSharedHooks.h"
 #include "GakuVrifyService.h"
@@ -13,6 +14,7 @@
 #include <atomic>
 #include <filesystem>
 #include <exception>
+#include <iterator>
 #include <vector>
 
 extern std::filesystem::path gakumasLocalPath, ProgramConfigJson, ConfigJson, VrConfigJson;
@@ -356,5 +358,28 @@ extern "C" GAKU_PLUGIN_EXPORT GakuStatus GakuPlugin_Query(
     descriptor.onRuntimeReady = RuntimeReady;
     descriptor.shutdown = Shutdown;
     *output = descriptor;
+    return GAKU_OK;
+}
+
+extern "C" GAKU_PLUGIN_EXPORT GakuStatus GakuPlugin_QueryMetadata(
+    uint32_t abi, uint32_t size, GakuPluginMetadataV1* output) {
+    if (abi != GAKU_METADATA_ABI_VERSION) return GAKU_E_VERSION;
+    if (!output) return GAKU_E_INVALID_ARGUMENT;
+    if (size < sizeof(*output)) return GAKU_E_SIZE;
+    static const char* const kMaintainers[] = {"crested-ezios"};
+    GakuPluginMetadataV1 metadata{};
+    metadata.abiVersion = GAKU_METADATA_ABI_VERSION;
+    metadata.structSize = sizeof(metadata);
+    metadata.originalAuthor = "KagaminTheMirror";
+    metadata.maintainerCount = static_cast<uint32_t>(std::size(kMaintainers));
+    metadata.maintainers = kMaintainers;
+    metadata.releaseChannel = "stable";
+    metadata.summary = "Unofficial OpenXR VR mod for Gakuen IDOLM@STER (GakuLoader plugin integration).";
+    metadata.repositoryUrl = "https://github.com/crested-ezios/gakumas-VRify";
+    metadata.releaseUrl = "https://github.com/crested-ezios/gakumas-VRify/releases";
+    metadata.issuesUrl = "https://github.com/crested-ezios/gakumas-VRify/issues";
+    metadata.license = "GPL-3.0";
+    metadata.minLoaderVersion = "1.1.0";
+    *output = metadata;
     return GAKU_OK;
 }

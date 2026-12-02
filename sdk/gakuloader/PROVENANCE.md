@@ -5,6 +5,7 @@ All files below are unmodified canonical LF headers copied from `GakuLoader-API/
 
 - `GakuApiVersion.h`: `e2dd59470e5bff1fdd6297f38e45479ea3dca971036df2dcfb044dedd2dd5e8a`
 - `GakuPlugin.h`: `c54995edc17d0629b092b99cc3a0f5ec9654eaf3a1d7a39caa3fa5892b01d2c3`
+- `GakuPluginMetadata.h`: `60fe664cd8dcff7486d4c2bab832416f3b89d06f40f00c673765a0ac9d84b80f`
 - `GakuPaths.h`: `a42a919c264e1bc61c9f980dc186421fcc429f215525d8d41eab9db34cebd839`
 - `GakuCamera.h`: `f82298dfcd49fc618d85e5eb2073a557498a5a9e303964c4e87645da8009ace3`
 - `GakuCameraAuthority.h`: `6c3fc661b245d7c95315ce476749658dcc411594298edc3bff856a859cb623a1`
