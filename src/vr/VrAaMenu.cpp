@@ -451,22 +451,6 @@ bool g_gridRight = false, g_nextCompact = false, g_helpDragging = false;
 int g_helpTab = -1, g_helpLanguage = -1;
 
 
-const char* NoteForLabel(const char* label) {
-    using GakumasVrI18n::ts;
-    const char* pairs[][2] = {
-        {"vr_menu_grip_transparent", "vr_menu_grip_transparent_note"},
-        {"vr_menu_localize", "vr_menu_localize_note"},
-        {"vr_menu_toon_follow_ref", "vr_menu_toon_follow_ref_note"},
-        {"vr_taa_quality", "vr_taa_quality_note"},
-        {"vr_menu_actor_shadow_anchor", "vr_menu_actor_shadow_anchor_note"},
-        {"vr_menu_actor_toon_anchor", "vr_menu_actor_shadow_anchor_note"},
-        {"vr_menu_bloom_follow_source", "vr_menu_bloom_follow_source_note"},
-        {"vr_menu_source_tiny", "vr_menu_source_tiny_note"},
-        {"vr_menu_fp_follow", "vr_menu_fp_follow_note"},
-    };
-    for (const auto& pair : pairs) if (std::string(label) == ts(pair[0])) return ts(pair[1]);
-    return "";
-}
 MenuRow BeginRow(const char* label, bool enabled, bool selected = false) {
     MenuRow row;
     row.combo = g_nextCombo; g_nextCombo = false;
@@ -484,21 +468,15 @@ MenuRow BeginRow(const char* label, bool enabled, bool selected = false) {
         ImVec2(row.origin.x + 4, row.origin.y + row.height - 2), IM_COL32(97,194,176,255), 2);
 
     if (row.toggle || row.combo) {
-        const char* note = NoteForLabel(label);
         const float textWidth = row.combo ? (row.width - 36)*0.5F - 24
             : row.width - 144 - (g_nextActionWidth > 0 ? g_nextActionWidth + 20 : 0);
         const float labelHeight = ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(), FLT_MAX, textWidth, label).y;
-        const float noteHeight = note[0] ? ImGui::GetFont()->CalcTextSizeA(20, FLT_MAX, textWidth, note).y : 0;
-        const float blockHeight = labelHeight + (noteHeight > 0 ? 4 + noteHeight : 0);
-        row.height = std::max(row.height, blockHeight + 16);
-        const float groupHeight = std::max(52.0F, blockHeight);
-        const float top = row.origin.y + (groupHeight-blockHeight)*0.5F;
-        row.controlTop = row.origin.y + (groupHeight-46)*0.5F;
-        draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(row.origin.x+12,top),
-            enabled ? IM_COL32(230,234,243,255) : IM_COL32(155,165,177,255),label,nullptr,textWidth);
-        if (noteHeight > 0) draw->AddText(ImGui::GetFont(),20,
-            ImVec2(row.origin.x+12,top+labelHeight+4),
-            IM_COL32(224,192,136,255),note,nullptr,textWidth);
+        row.height = std::max(row.height, labelHeight + 16);
+        const float groupHeight = std::max(52.0F, labelHeight);
+        const float top = row.origin.y + (groupHeight - labelHeight) * 0.5F;
+        row.controlTop = row.origin.y + (groupHeight - 46) * 0.5F;
+        draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(row.origin.x + 12, top),
+            enabled ? IM_COL32(230,234,243,255) : IM_COL32(155,165,177,255), label, nullptr, textWidth);
     } else {
         draw->AddText(ImVec2(row.origin.x+14+ImGui::GetStyle().GrabMinSize*0.5F,row.origin.y+7),
             enabled ? IM_COL32(230,234,243,255) : IM_COL32(155,165,177,255),label);
@@ -1008,10 +986,11 @@ bool PaintVrAaMenu(
     ImGui::Separator();
     ImGui::Spacing();
 
-    const bool pageChanged = g_helpTab != g_tab || g_helpLanguage != Config::vrMenuLanguage;
+    const int activeLanguage = GakumasVrI18n::ResolvedMenuLanguage();
+    const bool pageChanged = g_helpTab != g_tab || g_helpLanguage != activeLanguage;
     if (pageChanged) {
         g_selectedSlider = 0;
-        g_helpState.Reset(); g_helpTab = g_tab; g_helpLanguage = Config::vrMenuLanguage;
+        g_helpState.Reset(); g_helpTab = g_tab; g_helpLanguage = activeLanguage;
     }
     ImGui::BeginChild("##settings_body", ImVec2(0, 500), false);
     if (pageChanged) ImGui::SetScrollY(0);
@@ -1052,10 +1031,11 @@ bool PaintVrAaMenu(
     const char* smaaQualityItems[] = {
         ts("low"),
         ts("middle"),
-        ts("hign"),
+        ts("high"),
     };
 
     if (g_tab == 0) {
+#ifndef GAKU_VRIFY_HOSTED
         const char* languageItems[] = {
             ts("vr_menu_language_system"),
             ts("vr_menu_language_zh_cn"),
@@ -1073,6 +1053,7 @@ bool PaintVrAaMenu(
             stick);
         PersistConfigChange(
             languageBefore != Config::vrMenuLanguage, log, "language");
+#endif
 
         const bool localizeBefore = Config::vrLocalizeText;
         ToggleRow(

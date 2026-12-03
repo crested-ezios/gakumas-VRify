@@ -1,6 +1,7 @@
 #include "GakuPlugin.h"
 #include "GakuPluginMetadata.h"
 #include "GakuPaths.h"
+#include "GakuLanguage.h"
 #include "GakuSharedHooks.h"
 #include "GakuVrifyService.h"
 #include "GakuVrifyDiagnostics.h"
@@ -10,6 +11,7 @@
 #include "vr/VrRuntime.hpp"
 #include "vr/VrVersion.hpp"
 #include "vr/LiveGaze.hpp"
+#include "vr/i18n/VrI18n.hpp"
 #include "vr/config/VrifyConfig.hpp"
 #include <atomic>
 #include <filesystem>
@@ -22,6 +24,7 @@ namespace {
 GakuLogService logService{};
 GakuRuntimeService runtimeService{};
 GakuActorEntryService actorService{};
+GakuLanguageServiceV1 languageService{};
 std::filesystem::path vrLogDirectory;
 std::atomic<bool> activated{false};
 std::atomic<bool> stopping{false};
@@ -136,6 +139,23 @@ bool Batch(void*, const gakumas::vr::HookRegistrar::Request* requests, std::size
     return GakumasVR::Hooks::CreateAndEnableBatch(batch.data(), count);
 }
 
+int PollHostLanguage() noexcept {
+    if (!languageService.getLanguage) return 0;
+    GakuUiLanguageV1 uiLanguage{};
+    if (languageService.getLanguage(sizeof(uiLanguage), &uiLanguage) != GAKU_OK ||
+        uiLanguage.abiVersion != GAKU_LANGUAGE_VERSION ||
+        uiLanguage.structSize < sizeof(uiLanguage)) {
+        return 0;
+    }
+    switch (uiLanguage.language) {
+    case GAKU_LANGUAGE_ENGLISH: return GakumasLocal::Config::kVrMenuLanguageEn;
+    case GAKU_LANGUAGE_SIMPLIFIED_CHINESE: return GakumasLocal::Config::kVrMenuLanguageZhCN;
+    case GAKU_LANGUAGE_TRADITIONAL_CHINESE: return GakumasLocal::Config::kVrMenuLanguageZhTW;
+    case GAKU_LANGUAGE_JAPANESE: return GakumasLocal::Config::kVrMenuLanguageJa;
+    default: return 0;
+    }
+}
+
 void DisableLocalifyBusiness() {
     using namespace GakumasLocal::Config;
     enabled = false;
@@ -171,6 +191,8 @@ void Shutdown(void*) noexcept {
     actorBeforeRegistered = actorAfterRegistered = false;
     // Stop/join before releasing our leases; never call this under loader lock.
     gakumas::vr::StopVrRuntime();
+    GakumasVrI18n::SetHostLanguageCallback(nullptr);
+    languageService = {};
     GakumasVR::Hooks::Shutdown();
     lifecyclePhase.store(GAKU_VRIFY_PHASE_STOPPED);
     Log(GAKU_LOG_INFO, "GakuVRify stopped; host retains modules and trampolines");
@@ -189,6 +211,8 @@ void AbortRuntimeInitialization() noexcept {
         actorService.unregisterEntry(actorService.context, GAKU_ACTOR_ENTRY_AFTER);
     actorBeforeRegistered = actorAfterRegistered = false;
     gakumas::vr::StopVrRuntime();
+    GakumasVrI18n::SetHostLanguageCallback(nullptr);
+    languageService = {};
     GakumasVR::Hooks::Shutdown();
 }
 
@@ -208,6 +232,17 @@ GakuStatus Activate(const GakuHostApi* host, void** state) noexcept {
         if (!logService.write || !runtimeService.gameRoot || !runtimeService.localRoot ||
             !runtimeService.getGameAssembly || !hooks.acquireBatch || !hooks.release ||
             !actorService.registerEntry || !actorService.unregisterEntry) return GAKU_E_UNAVAILABLE;
+        GakuLanguageServiceV1 hostLanguage{};
+        if (host->queryService(host->hostContext, GAKU_SERVICE_LANGUAGE,
+                GAKU_LANGUAGE_VERSION, sizeof(hostLanguage), &hostLanguage) == GAKU_OK &&
+            hostLanguage.abiVersion == GAKU_LANGUAGE_VERSION &&
+            hostLanguage.structSize >= sizeof(hostLanguage) && hostLanguage.getLanguage) {
+            languageService = hostLanguage;
+            GakumasVrI18n::SetHostLanguageCallback(PollHostLanguage);
+        } else {
+            languageService = {};
+            GakumasVrI18n::SetHostLanguageCallback(nullptr);
+        }
         GakumasVR::Hosted::ConfigureSharedCameraHost(host);
 
         const std::filesystem::path gameRoot(runtimeService.gameRoot);

@@ -1,6 +1,8 @@
+#include <atomic>
 #include <string>
 #include <vector>
 #include <unordered_map>
+#include "VrI18n.hpp"
 #include "host/localify/DesktopText.hpp"
 #include "i18nData/strings_en.hpp"
 #include "i18nData/strings_ja.hpp"
@@ -10,9 +12,28 @@
 
 
 namespace GakumasVrI18n {
+	namespace {
+	std::atomic<int (*)() noexcept> g_hostLanguageCallback{nullptr};
+	}
+
+	void SetHostLanguageCallback(int (*callback)() noexcept) noexcept {
+		g_hostLanguageCallback.store(callback, std::memory_order_release);
+	}
+
+	bool HasHostLanguage() noexcept {
+		return g_hostLanguageCallback.load(std::memory_order_acquire) != nullptr;
+	}
+
 	int DetectSystemMenuLanguage() { return GkmsGUII18n::SystemMenuLanguage(); }
 
 	int ResolvedMenuLanguage() {
+		if (auto* callback = g_hostLanguageCallback.load(std::memory_order_acquire)) {
+			const int hosted = callback();
+			if (hosted >= GakumasLocal::Config::kVrMenuLanguageZhCN &&
+				hosted <= GakumasLocal::Config::kVrMenuLanguageEn) {
+				return hosted;
+			}
+		}
 		const int stored = GakumasLocal::Config::vrMenuLanguage;
 		if (stored == GakumasLocal::Config::kVrMenuLanguageSystem ||
 			stored < GakumasLocal::Config::kVrMenuLanguageSystem ||
