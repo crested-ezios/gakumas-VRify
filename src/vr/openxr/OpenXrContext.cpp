@@ -2697,7 +2697,9 @@ void OpenXrContext::UpdateStereoUiPanelState(
     std::size_t longPressHand = pointers.size();
     for (std::size_t hand = 0; hand < pointers.size(); ++hand) {
         const auto& pointer = pointers[hand];
-        if (!pointer.gripActive) {
+        // Right Grip is dedicated to World Grip / spatial controls outside
+        // panel adjust mode; only Left Grip opens or toggles the UI menu/panel.
+        if (hand == 1U || !pointer.gripActive) {
             gripStateInitialized_[hand] = false;
             gripHeld_[hand] = false;
             gripGestureValid_[hand] = false;
