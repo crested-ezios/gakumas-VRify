@@ -27,7 +27,7 @@ file(WRITE "${CMAKE_BINARY_DIR}/nlohmann-json-include.txt" "${nlohmann_json_INCL
 
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS "${ROOT}/src/*.cpp" "${ROOT}/src/*.rc")
 list(FILTER SOURCES EXCLUDE REGEX "\\.inc\\.cpp$")
-list(FILTER SOURCES EXCLUDE REGEX "/src/host/ConfigMigrationTool\\.cpp$")
+list(FILTER SOURCES EXCLUDE REGEX "/src/host/(ConfigMigrationTool|VrMenuPreviewMain)\\.cpp$")
 if(VR_BUILD_MODE STREQUAL "Plugin")
     set(GAKULOADER_SDK_DIR "${PROJECT_ROOT}/sdk/gakuloader" CACHE PATH "GakuLoader ABI v1 include directory")
     if(NOT EXISTS "${GAKULOADER_SDK_DIR}/GakuPlugin.h")
@@ -109,3 +109,35 @@ set_target_properties(vr-config-migration PROPERTIES
 add_custom_command(TARGET vr-config-migration POST_BUILD
     COMMAND "${Python3_EXECUTABLE}" "${PROJECT_ROOT}/scripts/source-pipeline.py" record-binary
         --binary "$<TARGET_FILE:vr-config-migration>" --mode Tool VERBATIM)
+
+add_executable(vr-menu-preview
+    "${ROOT}/src/host/VrMenuPreviewMain.cpp"
+    "${ROOT}/src/host/localify/DesktopText.cpp"
+    "${ROOT}/src/vr/VrAaMenu.cpp"
+    "${ROOT}/src/vr/VrFreeCamera.cpp"
+    "${ROOT}/src/vr/VrLog.cpp"
+    "${ROOT}/src/vr/pose/PoseMath.cpp"
+    "${ROOT}/src/vr/i18n/VrI18n.cpp"
+    "${ROOT}/src/vr/config/VrifyConfig.cpp"
+    "${ROOT}/src/vr/config/VrConfigStartup.cpp"
+    "${ROOT}/src/imgui/imgui.cpp"
+    "${ROOT}/src/imgui/imgui_draw.cpp"
+    "${ROOT}/src/imgui/imgui_tables.cpp"
+    "${ROOT}/src/imgui/imgui_widgets.cpp"
+    "${ROOT}/src/imgui/imgui_impl_dx11.cpp"
+    "${ROOT}/src/imgui/imgui_impl_win32.cpp")
+add_dependencies(vr-menu-preview verify_staged_sources)
+target_include_directories(vr-menu-preview PRIVATE
+    "${ROOT}/src" "${ROOT}/src/imgui" "${ROOT}/deps/openxr/include"
+    "${ROOT}/deps/minhook/include" "${ROOT}/deps/rapidjson/include" "${CMAKE_BINARY_DIR}/generated")
+target_link_libraries(vr-menu-preview PRIVATE
+    nlohmann_json::nlohmann_json fmt::fmt d3d11 d3dcompiler dxgi bcrypt)
+target_compile_definitions(vr-menu-preview PRIVATE
+    GAKUMAS_EXTERNAL_HOST=1 IMGUI_USER_CONFIG="host/ImGuiUserConfig.hpp")
+target_compile_options(vr-menu-preview PRIVATE
+    "$<$<COMPILE_LANGUAGE:CXX>:/std:c++20;/utf-8;/MP${VR_COMPILER_PROCESSES};/Zi>")
+set_target_properties(vr-menu-preview PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${PROJECT_ROOT}/build/tools/$<CONFIG>")
+add_custom_command(TARGET vr-menu-preview POST_BUILD
+    COMMAND "${Python3_EXECUTABLE}" "${PROJECT_ROOT}/scripts/source-pipeline.py" record-binary
+        --binary "$<TARGET_FILE:vr-menu-preview>" --mode Tool VERBATIM)
