@@ -1011,6 +1011,7 @@
         static std::uint32_t consumedResetPresses = 0;
         static gakumas::vr::pose::Vector3 consumedWorldGripAccum{};
         static float consumedWorldGripYawRadians = 0.0F;
+        static float consumedWorldGripLogScale = 0.0F;
 
         const std::int64_t now = gakumas::vr::pose::MonotonicNowNanoseconds();
         float dtSeconds = 0.0F;
@@ -1033,7 +1034,12 @@
         commands.turnSpeed = Config::vrCameraTurnSpeed;
         const auto activeSpatial = Config::ResolveActiveSpatialScale(
             gakumas::vr::IsActiveSceneLive());
-        commands.locomotionScale = activeSpatial.locomotionScale;
+        const float currentFreeWorldScale =
+            vrFreeCameraRig.Mode() == vrcam::VrFreeCameraMode::Free
+                ? vrFreeCameraRig.FreeWorldScale()
+                : 1.0F;
+        commands.locomotionScale =
+            activeSpatial.locomotionScale * currentFreeWorldScale;
         const int menuModeRequest = vrcam::ConsumeVrFreeCameraModeRequest();
         if (menuModeRequest >= 0) {
             commands.hasModeRequest = true;
@@ -1055,6 +1061,7 @@
                     input.worldGripAccumY,
                     input.worldGripAccumZ};
                 consumedWorldGripYawRadians = input.worldGripAccumYawRadians;
+                consumedWorldGripLogScale = input.worldGripAccumLogScale;
                 countersInitialized = true;
             }
             commands.modePresses = input.modePressCount - consumedModePresses;
@@ -1076,6 +1083,9 @@
             const float worldGripHandYawDelta =
                 input.worldGripAccumYawRadians - consumedWorldGripYawRadians;
             consumedWorldGripYawRadians = input.worldGripAccumYawRadians;
+            const float worldGripLogScaleDelta =
+                input.worldGripAccumLogScale - consumedWorldGripLogScale;
+            consumedWorldGripLogScale = input.worldGripAccumLogScale;
 
             gakumas::vr::pose::PoseAdmission admission{};
             const bool ticketOk =
@@ -1096,15 +1106,23 @@
                         hasBaseline = vrHeadPoseBridge.TryGetBaseline(baseline);
                     }
                     if (hasBaseline) {
+                        const float effectiveHeadScale =
+                            activeSpatial.headTranslationScale *
+                            currentFreeWorldScale;
                         static_cast<void>(gakumas::vr::pose::TryMapWorldGripDelta(
                             worldGripDeltaOpenXr,
                             baseline.orientation,
-                            activeSpatial.headTranslationScale,
+                            effectiveHeadScale,
                             commands.worldGripLocalDelta));
                         if (std::isfinite(worldGripHandYawDelta) &&
                             worldGripHandYawDelta != 0.0F) {
                             commands.worldGripYawDeltaRadians =
                                 -worldGripHandYawDelta;
+                        }
+                        if (std::isfinite(worldGripLogScaleDelta) &&
+                            worldGripLogScaleDelta != 0.0F) {
+                            commands.worldGripLogScaleDelta =
+                                worldGripLogScaleDelta;
                         }
                         if (input.worldGripAnchorValid) {
                             commands.worldGripAnchorValid =
@@ -1115,7 +1133,7 @@
                                         input.worldGripAnchorOpenXrZ,
                                     },
                                     baseline,
-                                    activeSpatial.headTranslationScale,
+                                    effectiveHeadScale,
                                     commands.worldGripAnchorLocal);
                         }
                     }
@@ -1350,8 +1368,12 @@
         gakumas::vr::pose::StereoComposedPose composed{};
         const auto activeSpatial = Config::ResolveActiveSpatialScale(
             gakumas::vr::IsActiveSceneLive());
-        const float worldScale = activeSpatial.headTranslationScale;
-        const float eyeOffsetScale = activeSpatial.eyeOffsetScale;
+        const float freeWorldScale =
+            vrFreeCameraRig.Mode() == gakumas::vr::camera::VrFreeCameraMode::Free
+                ? vrFreeCameraRig.FreeWorldScale()
+                : 1.0F;
+        const float worldScale = activeSpatial.headTranslationScale * freeWorldScale;
+        const float eyeOffsetScale = activeSpatial.eyeOffsetScale * freeWorldScale;
         const bool isolateRoll = Config::vrRollIsolation;
         const bool stripGameRoll = isolateRoll &&
             !(gakumas::vr::camera::ReadVrFreeCameraMode() ==

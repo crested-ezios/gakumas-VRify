@@ -377,6 +377,109 @@ void TestWorldGripHandAnchoredRotation() {
     ExpectNear(handWorldAfter.z, 0.60F, 1e-4F, "Hand world anchor Z remains pinned");
 }
 
+void TestTwoHandWorldGripManipulation() {
+    WorldGripTracker tracker;
+    const Quaternion q0{0.0F, 0.0F, 0.0F, 1.0F};
+
+    // Release both grips first so tracker arms both hands cleanly.
+    tracker.Update(
+        true, 0.0F, true, {0.20F, 1.0F, -0.50F}, 90'000'000LL,
+        false, true, q0, 0.0F, true, {-0.20F, 1.0F, -0.50F});
+    // Engage Right grip -> single-hand mode.
+    tracker.Update(
+        true, 0.85F, true, {0.20F, 1.0F, -0.50F}, 100'000'000LL,
+        false, true, q0, 0.0F, true, {-0.20F, 1.0F, -0.50F});
+    Expect(tracker.IsActive() && !tracker.IsTwoHanded(), "Single-hand engaged");
+
+    // Squeeze Left grip too -> seamless transition into two-hand mode with zero delta jump.
+    tracker.Update(
+        true, 0.85F, true, {0.20F, 1.0F, -0.50F}, 116'000'000LL,
+        false, true, q0, 0.90F, true, {-0.20F, 1.0F, -0.50F});
+    Expect(tracker.IsTwoHanded(), "Two-hand mode engaged");
+    Expect(tracker.ShouldSuppressLeftGripUi(),
+           "Left grip UI toggle suppressed once two-hand grip engages");
+
+    // Move midpoint +0.10 in X (from 0.0 to 0.10), steer clockwise +0.25 rad, and spread hands apart by 1.10x (0.40 -> 0.44m).
+    const float yawTurn = 0.25F;
+    const float halfSep = 0.22F;
+    const Vector3 midNext{0.10F, 1.0F, -0.50F};
+    const Vector3 rightNext{
+        midNext.x + halfSep * std::cos(yawTurn),
+        midNext.y,
+        midNext.z + halfSep * std::sin(yawTurn)};
+    const Vector3 leftNext{
+        midNext.x - halfSep * std::cos(yawTurn),
+        midNext.y,
+        midNext.z - halfSep * std::sin(yawTurn)};
+    tracker.Update(
+        true, 0.85F, true, rightNext, 132'000'000LL,
+        false, true, q0, 0.90F, true, leftNext);
+
+    ExpectNear(tracker.AccumulatedDeltaOpenXr().x, 0.10F, 1e-4F,
+               "Two-hand midpoint translation X");
+    ExpectNear(tracker.AccumulatedYawRadians(), yawTurn, 1e-4F,
+               "Two-hand horizontal yaw steering");
+    ExpectNear(tracker.AccumulatedLogScale(), std::log(1.10F), 1e-4F,
+               "Two-hand log scale increase");
+    ExpectNear(tracker.AnchorOpenXr().x, midNext.x, 1e-4F,
+               "Two-hand anchor tracks midpoint");
+
+    // Release Right grip while Left grip still held -> Left UI suppression remains latched until Left releases.
+    tracker.Update(
+        true, 0.0F, true, rightNext, 148'000'000LL,
+        false, true, q0, 0.90F, true, leftNext);
+    Expect(!tracker.IsActive(), "Two-hand stops when Right grip releases");
+    Expect(tracker.ShouldSuppressLeftGripUi(),
+           "Left grip stays suppressed until Left grip itself releases");
+    tracker.Update(
+        true, 0.0F, true, rightNext, 164'000'000LL,
+        false, true, q0, 0.0F, true, leftNext);
+    Expect(!tracker.ShouldSuppressLeftGripUi(),
+           "Left grip suppression clears after Left release");
+
+    // Verify VrFreeCameraRig keeps midpoint anchor fixed under simultaneous move + yaw + scale.
+    VrFreeCameraRig rig;
+    VrFreeCameraCommands commands;
+    commands.hasModeRequest = true;
+    commands.modeRequest = VrFreeCameraMode::Free;
+    commands.dtSeconds = 0.016F;
+    const Pose gamePose{{0.0F, 1.0F, 0.0F}, {0.0F, 0.0F, 0.0F, 1.0F}};
+    auto res = rig.Update(commands, VrFreeCameraAnchor{}, gamePose, false, {});
+    commands.hasModeRequest = false;
+    // Before step: scale=1.0, midpoint_prev = (0.0, 0.0, 0.5), world = (0.0, 1.0, 1.5 - 1.0?) -> (0.0, 1.0, 0.5).
+    // Step moves midpoint (+0.1, 0, 0) in Unity -> midpoint_curr_phys = (0.1, 0, 0.5), deltaLocal = (-0.1, 0, 0),
+    // rotates rig by -yawTurn, and spreads hands by exp(logScale) -> FreeWorldScale = 1.0 / 1.10.
+    const float logScale = std::log(1.10F);
+    commands.worldGripLocalDelta = {-0.10F, 0.0F, 0.0F};
+    commands.worldGripYawDeltaRadians = -yawTurn;
+    commands.worldGripLogScaleDelta = logScale;
+    commands.worldGripAnchorValid = true;
+    commands.worldGripAnchorLocal = {0.10F, 0.0F, 0.50F};
+    res = rig.Update(commands, VrFreeCameraAnchor{}, gamePose, false, {});
+
+    ExpectNear(res.worldGripScale, 1.0F / 1.10F, 1e-4F,
+               "FreeWorldScale scales inversely with hand spread");
+    const Vector3 scaledAnchor{
+        commands.worldGripAnchorLocal.x * res.worldGripScale,
+        commands.worldGripAnchorLocal.y * res.worldGripScale,
+        commands.worldGripAnchorLocal.z * res.worldGripScale};
+    const Vector3 rotatedAnchor = gakumas::vr::pose::Rotate(
+        res.rigPose.orientation, scaledAnchor);
+    const Vector3 midpointWorldAfter{
+        res.rigPose.position.x + rotatedAnchor.x,
+        res.rigPose.position.y + rotatedAnchor.y,
+        res.rigPose.position.z + rotatedAnchor.z};
+    ExpectNear(midpointWorldAfter.x, 0.00F, 1e-4F, "Two-hand midpoint X pinned");
+    ExpectNear(midpointWorldAfter.y, 1.00F, 1e-4F, "Two-hand midpoint Y pinned");
+    ExpectNear(midpointWorldAfter.z, 0.50F, 1e-4F, "Two-hand midpoint Z pinned");
+
+    // Reset restores worldGripScale back to 1.0.
+    commands = {};
+    commands.resetPresses = 1;
+    res = rig.Update(commands, VrFreeCameraAnchor{}, gamePose, false, {});
+    ExpectNear(res.worldGripScale, 1.0F, 1e-4F, "Free camera reset restores scale 1.0");
+}
+
 } // namespace
 
 int main() {
@@ -389,6 +492,7 @@ int main() {
     TestWorldGripTrackerAndFreeCameraMove();
     TestFreeCameraLocomotionScale();
     TestWorldGripHandAnchoredRotation();
+    TestTwoHandWorldGripManipulation();
     std::cout << "All free camera turn tests passed.\n";
     return 0;
 }

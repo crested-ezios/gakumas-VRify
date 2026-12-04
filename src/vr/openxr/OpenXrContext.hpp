@@ -334,6 +334,7 @@ public:
     [[nodiscard]] std::uint32_t PhotoPressCount() const noexcept;
     [[nodiscard]] pose::Vector3 WorldGripAccumulatedOpenXr() const noexcept;
     [[nodiscard]] float WorldGripAccumulatedYawRadians() const noexcept;
+    [[nodiscard]] float WorldGripAccumulatedLogScale() const noexcept;
     [[nodiscard]] bool TryGetWorldGripAnchorOpenXr(
         pose::Vector3& anchorOpenXr) const noexcept;
     [[nodiscard]] bool IsWorldGripActive() const noexcept;

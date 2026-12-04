@@ -596,4 +596,36 @@ bool TryExtractWorldGripYawDelta(
     return true;
 }
 
+bool TryExtractTwoHandYawDeltaOpenXr(
+    const Vector3& previousSpanOpenXr,
+    const Vector3& currentSpanOpenXr,
+    float& handYawDeltaUnityRadians) noexcept {
+    if (!IsFinite(previousSpanOpenXr) || !IsFinite(currentSpanOpenXr)) {
+        return false;
+    }
+    const Pose prevUnity = OpenXrToUnity({previousSpanOpenXr, {}});
+    const Pose currUnity = OpenXrToUnity({currentSpanOpenXr, {}});
+    const float prevLenSq =
+        prevUnity.position.x * prevUnity.position.x +
+        prevUnity.position.z * prevUnity.position.z;
+    const float currLenSq =
+        currUnity.position.x * currUnity.position.x +
+        currUnity.position.z * currUnity.position.z;
+    constexpr float kMinHorizontalSpanMeters = 0.06F;
+    constexpr float kMinHorizontalSpanSq =
+        kMinHorizontalSpanMeters * kMinHorizontalSpanMeters;
+    if (prevLenSq < kMinHorizontalSpanSq || currLenSq < kMinHorizontalSpanSq) {
+        return false;
+    }
+    const float prevYaw = std::atan2(prevUnity.position.x, prevUnity.position.z);
+    const float currYaw = std::atan2(currUnity.position.x, currUnity.position.z);
+    const float yawDelta = WrapPi(currYaw - prevYaw);
+    constexpr float kMaxStepRadians = 0.80F;
+    if (!std::isfinite(yawDelta) || std::abs(yawDelta) > kMaxStepRadians) {
+        return false;
+    }
+    handYawDeltaUnityRadians = yawDelta;
+    return true;
+}
+
 } // namespace gakumas::vr::pose

@@ -1744,6 +1744,7 @@ void OpenXrContext::SyncPointerInput(
     const bool worldGripAllowed = GakumasLocal::Config::vrWorldGripEnabled &&
         !aaMenuVisible_ && !panelAdjustMode_ &&
         camera::ReadVrFreeCameraMode() == camera::VrFreeCameraMode::Free;
+    const auto& leftHand = pointers[0];
     const auto& rightHand = pointers[1];
     const pose::Quaternion rightGripOrientation{
         rightHand.gripPose.orientation.x,
@@ -1759,7 +1760,10 @@ void OpenXrContext::SyncPointerInput(
         displayTime,
         rightHand.triggerHeld,
         rightHand.gripPoseValid,
-        rightGripOrientation);
+        rightGripOrientation,
+        leftHand.gripActive ? leftHand.gripValue : 0.0F,
+        leftHand.gripPoseValid,
+        ToPoseVector(leftHand.gripPose.position));
 
     PollLivePauseButton(displayTime, log);
     PollCameraButtons(displayTime, log);
@@ -2781,9 +2785,9 @@ void OpenXrContext::UpdateStereoUiPanelState(
             gripGestureValid_[hand] = false;
         }
     }
-    if (worldGripTracker_.IsDragMoved()) {
-        gripGestureValid_[1] = false;
-        gripLongPressFired_[1] = false;
+    if (worldGripTracker_.ShouldSuppressLeftGripUi()) {
+        gripGestureValid_[0] = false;
+        gripLongPressFired_[0] = false;
     }
 
     // Adjust mode owns the grip (grab/scale); no panel or menu toggles until
@@ -4353,6 +4357,10 @@ pose::Vector3 OpenXrContext::WorldGripAccumulatedOpenXr() const noexcept {
 
 float OpenXrContext::WorldGripAccumulatedYawRadians() const noexcept {
     return worldGripTracker_.AccumulatedYawRadians();
+}
+
+float OpenXrContext::WorldGripAccumulatedLogScale() const noexcept {
+    return worldGripTracker_.AccumulatedLogScale();
 }
 
 bool OpenXrContext::TryGetWorldGripAnchorOpenXr(

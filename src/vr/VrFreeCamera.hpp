@@ -132,9 +132,10 @@ struct VrFreeCameraCommands {
     int turnMode = static_cast<int>(VrFreeCameraTurnMode::Smooth);
     float turnSpeed = 120.0F; // degrees per second for smooth turn
     float locomotionScale = 1.0F;
-    // Camera-local translation and hand-anchored yaw rotation from World Grip.
+    // Camera-local translation, hand-anchored yaw rotation, and scale from World Grip.
     pose::Vector3 worldGripLocalDelta{};
     float worldGripYawDeltaRadians = 0.0F;
+    float worldGripLogScaleDelta = 0.0F;
     bool worldGripAnchorValid = false;
     pose::Vector3 worldGripAnchorLocal{};
 };
@@ -147,6 +148,7 @@ public:
     static constexpr std::int64_t kMaximumAgeNanoseconds = 250'000'000LL;
     static constexpr float kDragActivationMeters = 0.015F;
     static constexpr float kRotateActivationRadians = 0.03F;
+    static constexpr float kTwoHandMinSpanMeters = 0.06F;
 
     void Update(
         bool allowed,
@@ -156,24 +158,37 @@ public:
         std::int64_t sampleTimeNanoseconds,
         bool triggerHeld = false,
         bool orientationValid = false,
-        const pose::Quaternion& orientationOpenXr = {}) noexcept;
+        const pose::Quaternion& orientationOpenXr = {},
+        float leftGripValue = 0.0F,
+        bool leftPositionValid = false,
+        const pose::Vector3& leftPositionOpenXr = {}) noexcept;
     void Cancel() noexcept;
     void Reset() noexcept;
 
     [[nodiscard]] bool IsActive() const noexcept { return hasPrevious_; }
     [[nodiscard]] bool IsDragMoved() const noexcept { return dragMoved_; }
-    [[nodiscard]] bool IsRotateActive() const noexcept { return hasPreviousOrientation_; }
+    [[nodiscard]] bool IsRotateActive() const noexcept {
+        return hasPreviousOrientation_ || twoHandedActive_;
+    }
+    [[nodiscard]] bool IsTwoHanded() const noexcept { return twoHandedActive_; }
+    [[nodiscard]] bool ShouldSuppressLeftGripUi() const noexcept {
+        return leftTwoHandLatch_;
+    }
     [[nodiscard]] pose::Vector3 AccumulatedDeltaOpenXr() const noexcept {
         return accumulatedOpenXr_;
     }
     [[nodiscard]] float AccumulatedYawRadians() const noexcept {
         return accumulatedYawRadians_;
     }
+    [[nodiscard]] float AccumulatedLogScale() const noexcept {
+        return accumulatedLogScale_;
+    }
     [[nodiscard]] bool HasAnchor() const noexcept { return anchorValid_; }
     [[nodiscard]] pose::Vector3 AnchorOpenXr() const noexcept { return anchorOpenXr_; }
 
 private:
     bool armed_ = false;
+    bool leftArmed_ = false;
     bool hasPrevious_ = false;
     bool dragMoved_ = false;
     float dragDistanceMeters_ = 0.0F;
@@ -184,6 +199,12 @@ private:
     pose::Quaternion previousOrientation_{};
     float accumulatedYawRadians_ = 0.0F;
     float rotateDistanceRadians_ = 0.0F;
+    bool twoHandedActive_ = false;
+    bool leftTwoHandLatch_ = false;
+    bool hasPreviousSpan_ = false;
+    pose::Vector3 previousSpan_{};
+    float previousSeparationMeters_ = 0.0F;
+    float accumulatedLogScale_ = 0.0F;
     bool anchorValid_ = false;
     pose::Vector3 anchorOpenXr_{};
 };
@@ -234,6 +255,7 @@ struct VrFreeCameraUpdateResult {
     bool resetApplied = false;
     VrFreeCameraMode mode = VrFreeCameraMode::Off;
     pose::Pose rigPose{};
+    float worldGripScale = 1.0F;
     // Numeric values only, for the bounded FOLLOW probe; never Unity objects.
     bool followAnchorValid = false;
     pose::Vector3 followSmoothedAnchor{};
@@ -278,8 +300,11 @@ public:
     // Direction follow lags behind the bone on purpose: an instant hard lock
     // to a dancing head is the worst motion-sickness case.
     static constexpr float kFpDirectionFollowTau = 0.30F;    // seconds
+    static constexpr float kMinWorldGripScale = 0.25F;
+    static constexpr float kMaxWorldGripScale = 4.00F;
 
     [[nodiscard]] VrFreeCameraMode Mode() const noexcept { return mode_; }
+    [[nodiscard]] float FreeWorldScale() const noexcept { return freeWorldScale_; }
 
     // gamePose: the pose Cinemachine requested this frame. It seeds Free mode
     //   on entry / reset and stays untouched by the rig otherwise.
@@ -313,6 +338,7 @@ private:
     // Free mode.
     pose::Vector3 freePosition_{};
     float freeYawRadians_ = 0.0F;
+    float freeWorldScale_ = 1.0F;
 
     // Follow mode.
     bool followSeeded_ = false;

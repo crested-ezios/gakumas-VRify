@@ -1399,6 +1399,8 @@ void VrRuntime::PublishPreparedOutputs(std::uint64_t runGeneration) {
     cameraInput.worldGripAccumZ = worldGripAccum.z;
     cameraInput.worldGripAccumYawRadians =
         openXr_.WorldGripAccumulatedYawRadians();
+    cameraInput.worldGripAccumLogScale =
+        openXr_.WorldGripAccumulatedLogScale();
     pose::Vector3 worldGripAnchor{};
     if (openXr_.TryGetWorldGripAnchorOpenXr(worldGripAnchor)) {
         cameraInput.worldGripAnchorValid = true;

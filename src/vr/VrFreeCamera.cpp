@@ -224,6 +224,7 @@ void VrFreeCameraRig::ForceOff() noexcept {
     lastPoseValid_ = false;
     anchorSmoothedValid_ = false;
     followSeeded_ = false;
+    freeWorldScale_ = 1.0F;
     PublishVrFreeCameraMode(mode_);
 }
 
@@ -235,6 +236,7 @@ void VrFreeCameraRig::EnterMode(
     case VrFreeCameraMode::Free:
         // Seed at the current game camera pose so the composed output does
         // not jump at the moment of activation.
+        freeWorldScale_ = 1.0F;
         if (lastPoseValid_) {
             freePosition_ = lastPose_.position;
             freeYawRadians_ = YawFromOrientation(
@@ -270,6 +272,7 @@ void VrFreeCameraRig::ApplyReset(const pose::Pose& gamePose) noexcept {
     case VrFreeCameraMode::Free:
         freePosition_ = gamePose.position;
         freeYawRadians_ = YawFromOrientation(gamePose.orientation, 0.0F);
+        freeWorldScale_ = 1.0F;
         break;
     case VrFreeCameraMode::Follow:
         followDistance_ = kFollowDistanceDefault;
@@ -449,27 +452,59 @@ VrFreeCameraUpdateResult VrFreeCameraRig::Update(
                 freePosition_,
                 RotateAroundY(commands.worldGripLocalDelta, freeYawRadians_));
         }
-        if (std::isfinite(commands.worldGripYawDeltaRadians) &&
-            commands.worldGripYawDeltaRadians != 0.0F) {
+        const bool hasYawDelta =
+            std::isfinite(commands.worldGripYawDeltaRadians) &&
+            commands.worldGripYawDeltaRadians != 0.0F;
+        const bool hasScaleDelta =
+            std::isfinite(commands.worldGripLogScaleDelta) &&
+            commands.worldGripLogScaleDelta != 0.0F;
+        if (hasYawDelta || hasScaleDelta) {
+            const pose::Vector3 rawAnchor =
+                (commands.worldGripAnchorValid &&
+                 pose::IsFinite(commands.worldGripAnchorLocal))
+                    ? RotateAroundY(commands.worldGripAnchorLocal, freeYawRadians_)
+                    : pose::Vector3{};
             const pose::Vector3 pivot =
                 (commands.worldGripAnchorValid &&
                  pose::IsFinite(commands.worldGripAnchorLocal))
-                    ? Add(
-                          freePosition_,
-                          RotateAroundY(
-                              commands.worldGripAnchorLocal, freeYawRadians_))
+                    ? Add(freePosition_, rawAnchor)
                     : (headPoseValid ? headPose.position : freePosition_);
-            freeYawRadians_ += commands.worldGripYawDeltaRadians;
-            freePosition_ = Add(
-                pivot,
-                RotateAroundY(
-                    Subtract(freePosition_, pivot),
-                    commands.worldGripYawDeltaRadians));
+            const float oldScale = freeWorldScale_;
+            if (hasScaleDelta) {
+                const float factor = std::exp(
+                    -std::clamp(commands.worldGripLogScaleDelta, -0.5F, 0.5F));
+                if (std::isfinite(factor) && factor > 0.0F) {
+                    freeWorldScale_ = std::clamp(
+                        oldScale * factor,
+                        kMinWorldGripScale,
+                        kMaxWorldGripScale);
+                }
+            }
+            const float appliedRatio =
+                oldScale > 1.0e-5F ? (freeWorldScale_ / oldScale) : 1.0F;
+            if (hasYawDelta) {
+                freeYawRadians_ += commands.worldGripYawDeltaRadians;
+            }
+            if (commands.worldGripAnchorValid &&
+                pose::IsFinite(commands.worldGripAnchorLocal)) {
+                const pose::Vector3 scaledAnchorLocal =
+                    Scale(commands.worldGripAnchorLocal, appliedRatio);
+                freePosition_ = Subtract(
+                    pivot,
+                    RotateAroundY(scaledAnchorLocal, freeYawRadians_));
+            } else if (hasYawDelta) {
+                freePosition_ = Add(
+                    pivot,
+                    RotateAroundY(
+                        Subtract(freePosition_, pivot),
+                        commands.worldGripYawDeltaRadians));
+            }
         }
         lastPose_ = {freePosition_, QuaternionFromYaw(freeYawRadians_)};
         lastPoseValid_ = true;
         result.poseValid = true;
         result.rigPose = lastPose_;
+        result.worldGripScale = freeWorldScale_;
         break;
     }
 
@@ -683,7 +718,10 @@ void WorldGripTracker::Update(
     std::int64_t sampleTimeNanoseconds,
     bool triggerHeld,
     bool orientationValid,
-    const pose::Quaternion& orientationOpenXr) noexcept {
+    const pose::Quaternion& orientationOpenXr,
+    float leftGripValue,
+    bool leftPositionValid,
+    const pose::Vector3& leftPositionOpenXr) noexcept {
     if (!allowed || sampleTimeNanoseconds <= 0 || !std::isfinite(gripValue)) {
         Cancel();
         return;
@@ -695,6 +733,15 @@ void WorldGripTracker::Update(
     }
     lastSampleTimeNanoseconds_ = sampleTimeNanoseconds;
 
+    if (!std::isfinite(leftGripValue) || leftGripValue <= kReleaseThreshold) {
+        leftArmed_ = true;
+        leftTwoHandLatch_ = false;
+    }
+    const bool leftActive =
+        leftPositionValid && pose::IsFinite(leftPositionOpenXr) &&
+        ((twoHandedActive_ && leftGripValue > kReleaseThreshold) ||
+         (!twoHandedActive_ && leftArmed_ && leftGripValue >= kEngageThreshold));
+
     if (gripValue <= kReleaseThreshold) {
         hasPrevious_ = false;
         dragMoved_ = false;
@@ -702,6 +749,10 @@ void WorldGripTracker::Update(
         hasPreviousOrientation_ = false;
         previousOrientation_ = {};
         rotateDistanceRadians_ = 0.0F;
+        twoHandedActive_ = false;
+        hasPreviousSpan_ = false;
+        previousSpan_ = {};
+        previousSeparationMeters_ = 0.0F;
         anchorValid_ = false;
         anchorOpenXr_ = {};
         armed_ = true;
@@ -714,6 +765,89 @@ void WorldGripTracker::Update(
         Cancel();
         return;
     }
+
+    if (leftActive) {
+        const pose::Vector3 midpoint = Scale(
+            Add(positionOpenXr, leftPositionOpenXr), 0.5F);
+        const pose::Vector3 span = Subtract(positionOpenXr, leftPositionOpenXr);
+        const float separation = std::sqrt(
+            span.x * span.x + span.y * span.y + span.z * span.z);
+        leftTwoHandLatch_ = true;
+        leftArmed_ = false;
+        if (!twoHandedActive_) {
+            previousPosition_ = midpoint;
+            hasPrevious_ = true;
+            twoHandedActive_ = true;
+            previousSpan_ = span;
+            previousSeparationMeters_ = separation;
+            hasPreviousSpan_ =
+                std::isfinite(separation) && separation >= kTwoHandMinSpanMeters;
+            hasPreviousOrientation_ = false;
+            previousOrientation_ = {};
+            rotateDistanceRadians_ = 0.0F;
+            anchorOpenXr_ = midpoint;
+            anchorValid_ = true;
+            armed_ = false;
+            dragMoved_ = true;
+            return;
+        }
+
+        const pose::Vector3 delta = Subtract(midpoint, previousPosition_);
+        const float step = std::sqrt(
+            delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
+        if (std::isfinite(step)) {
+            const pose::Vector3 nextAccum = Add(accumulatedOpenXr_, delta);
+            if (pose::IsFinite(nextAccum)) {
+                accumulatedOpenXr_ = nextAccum;
+                dragDistanceMeters_ += step;
+            }
+        }
+        if (hasPreviousSpan_ &&
+            std::isfinite(separation) && separation >= kTwoHandMinSpanMeters) {
+            float yawStep = 0.0F;
+            if (pose::TryExtractTwoHandYawDeltaOpenXr(
+                    previousSpan_, span, yawStep)) {
+                const float nextYaw = accumulatedYawRadians_ + yawStep;
+                if (std::isfinite(nextYaw)) {
+                    accumulatedYawRadians_ = nextYaw;
+                }
+            }
+            if (previousSeparationMeters_ >= kTwoHandMinSpanMeters) {
+                const float ratio = std::clamp(
+                    separation / previousSeparationMeters_, 0.85F, 1.15F);
+                const float logStep = std::log(ratio);
+                if (std::isfinite(logStep)) {
+                    accumulatedLogScale_ += logStep;
+                }
+            }
+        }
+        previousPosition_ = midpoint;
+        anchorOpenXr_ = midpoint;
+        anchorValid_ = true;
+        previousSpan_ = span;
+        previousSeparationMeters_ = separation;
+        hasPreviousSpan_ =
+            std::isfinite(separation) && separation >= kTwoHandMinSpanMeters;
+        hasPreviousOrientation_ = false;
+        dragMoved_ = true;
+        armed_ = false;
+        return;
+    }
+
+    if (twoHandedActive_) {
+        twoHandedActive_ = false;
+        hasPreviousSpan_ = false;
+        previousSpan_ = {};
+        previousSeparationMeters_ = 0.0F;
+        previousPosition_ = positionOpenXr;
+        anchorOpenXr_ = positionOpenXr;
+        anchorValid_ = true;
+        hasPreviousOrientation_ = false;
+        previousOrientation_ = {};
+        rotateDistanceRadians_ = 0.0F;
+        return;
+    }
+
     if (hasPrevious_) {
         const pose::Vector3 delta = Subtract(positionOpenXr, previousPosition_);
         const float step = std::sqrt(
@@ -765,12 +899,18 @@ void WorldGripTracker::Update(
 
 void WorldGripTracker::Cancel() noexcept {
     armed_ = false;
+    leftArmed_ = false;
     hasPrevious_ = false;
     dragMoved_ = false;
     dragDistanceMeters_ = 0.0F;
     hasPreviousOrientation_ = false;
     previousOrientation_ = {};
     rotateDistanceRadians_ = 0.0F;
+    twoHandedActive_ = false;
+    leftTwoHandLatch_ = false;
+    hasPreviousSpan_ = false;
+    previousSpan_ = {};
+    previousSeparationMeters_ = 0.0F;
     anchorValid_ = false;
     anchorOpenXr_ = {};
     lastSampleTimeNanoseconds_ = 0;
@@ -781,6 +921,7 @@ void WorldGripTracker::Reset() noexcept {
     Cancel();
     accumulatedOpenXr_ = {};
     accumulatedYawRadians_ = 0.0F;
+    accumulatedLogScale_ = 0.0F;
 }
 
 } // namespace gakumas::vr::camera

@@ -147,7 +147,7 @@ namespace I18nData {
         { "vr_menu_roll_isolation", "水平ロール隔離" },
         { "vr_menu_roll_isolation_help", "ゲームカメラの傾きとVR開始時の頭傾きの残留を除去し、首振り時の水平傾き酔いを防ぎます。開始後の実際の物理的な首傾げのみ残ります。" },
         { "vr_menu_world_grip", "ワールドグリップ移動" },
-        { "vr_menu_world_grip_help", "フリーカメラモード中、右グリップで空間移動、右トリガー併用で手を軸に回転します。" },
+        { "vr_menu_world_grip_help", "フリーカメラ中、右グリップで移動、右トリガー併用で回転、両手グリップで移動・旋回・拡大縮小します。" },
         { "vr_menu_live_spatial_scale", "ライブ キャラ尺度" },
         { "vr_menu_live_ipd_scale", "ライブ 瞳孔間距離倍率" },
         { "vr_menu_live_spatial_auto", "ライブ 頭/移動自動連動" },

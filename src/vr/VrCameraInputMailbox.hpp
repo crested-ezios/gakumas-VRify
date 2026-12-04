@@ -28,6 +28,7 @@ struct VrCameraInputSample {
     float worldGripAccumY = 0.0F;
     float worldGripAccumZ = 0.0F;
     float worldGripAccumYawRadians = 0.0F;
+    float worldGripAccumLogScale = 0.0F;
     bool worldGripAnchorValid = false;
     float worldGripAnchorOpenXrX = 0.0F;
     float worldGripAnchorOpenXrY = 0.0F;

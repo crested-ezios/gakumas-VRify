@@ -135,4 +135,11 @@ struct Pose {
     const Quaternion& currentOrientationOpenXr,
     float& handYawDeltaUnityRadians) noexcept;
 
+// Extract incremental Unity +Y yaw delta (radians) from consecutive left->right
+// hand span vectors in OpenXR tracking space.
+[[nodiscard]] bool TryExtractTwoHandYawDeltaOpenXr(
+    const Vector3& previousSpanOpenXr,
+    const Vector3& currentSpanOpenXr,
+    float& handYawDeltaUnityRadians) noexcept;
+
 } // namespace gakumas::vr::pose

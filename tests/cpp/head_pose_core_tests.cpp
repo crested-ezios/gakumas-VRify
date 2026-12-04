@@ -609,6 +609,25 @@ void TestWorldGripPointAndYawMath() {
     const Quaternion qSpike{0.0F, std::sin(-1.2F * 0.5F), 0.0F, std::cos(-1.2F * 0.5F)};
     Expect(!gakumas::vr::pose::TryExtractWorldGripYawDelta(qPrev, qSpike, yawDelta),
            "Tracking orientation spike must be rejected");
+
+    // Two-hand span steering: in OpenXR, left=(-0.3,0,-0.5), right=(+0.3,0,-0.5)
+    // has Unity span = (+0.6, 0, 0). Rotating the span clockwise by +0.20 rad around +Y
+    // turns Unity (+X -> -Z): span_curr_unity = (0.6*cos, 0, -0.6*sin),
+    // which corresponds to OpenXR span = (0.6*cos, 0, +0.6*sin).
+    const float twoHandTurn = 0.20F;
+    const Vector3 spanPrev{0.60F, 0.0F, 0.0F};
+    const Vector3 spanCurr{
+        0.60F * std::cos(twoHandTurn), 0.0F, 0.60F * std::sin(twoHandTurn)};
+    float twoHandYaw = 0.0F;
+    Expect(gakumas::vr::pose::TryExtractTwoHandYawDeltaOpenXr(
+               spanPrev, spanCurr, twoHandYaw),
+           "TryExtractTwoHandYawDeltaOpenXr succeeds");
+    ExpectNear(twoHandYaw, twoHandTurn, "Two-hand clockwise span delta matches Unity +Y yaw");
+
+    // Tiny span below 6cm minimum separation must be rejected to avoid jitter spikes.
+    Expect(!gakumas::vr::pose::TryExtractTwoHandYawDeltaOpenXr(
+               {0.02F, 0.0F, 0.0F}, {0.0F, 0.0F, 0.02F}, twoHandYaw),
+           "Too-close hand span must be rejected");
 }
 
 int main() {
