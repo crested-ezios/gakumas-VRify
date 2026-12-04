@@ -148,7 +148,7 @@ namespace I18nData {
         { "vr_menu_roll_isolation", "Horizon roll isolation" },
         { "vr_menu_roll_isolation_help", "Strips game camera tilt and HMD entry-tilt roll leakage so turning your head keeps the horizon level. Only post-entry physical head tilt remains." },
         { "vr_menu_world_grip", "World grip movement" },
-        { "vr_menu_world_grip_help", "In Free camera mode, hold the right Grip button and move your hand to drag and fine-tune your 3D position." },
+        { "vr_menu_world_grip_help", "In Free camera mode, hold right Grip to move; add right Trigger to rotate around your hand." },
         { "vr_menu_live_spatial_scale", "Live character scale" },
         { "vr_menu_live_ipd_scale", "Live IPD scale" },
         { "vr_menu_live_spatial_auto", "Live auto head/move link" },

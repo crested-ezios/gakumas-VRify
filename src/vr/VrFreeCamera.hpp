@@ -132,8 +132,11 @@ struct VrFreeCameraCommands {
     int turnMode = static_cast<int>(VrFreeCameraTurnMode::Smooth);
     float turnSpeed = 120.0F; // degrees per second for smooth turn
     float locomotionScale = 1.0F;
-    // Camera-local translation from World Grip drag (already scaled and negated).
+    // Camera-local translation and hand-anchored yaw rotation from World Grip.
     pose::Vector3 worldGripLocalDelta{};
+    float worldGripYawDeltaRadians = 0.0F;
+    bool worldGripAnchorValid = false;
+    pose::Vector3 worldGripAnchorLocal{};
 };
 
 // World Grip locomotion tracker adapted from deadpixel134/gakumas-vr (GPL-3.0-only).
@@ -143,21 +146,31 @@ public:
     static constexpr float kReleaseThreshold = 0.25F;
     static constexpr std::int64_t kMaximumAgeNanoseconds = 250'000'000LL;
     static constexpr float kDragActivationMeters = 0.015F;
+    static constexpr float kRotateActivationRadians = 0.03F;
 
     void Update(
         bool allowed,
         float gripValue,
         bool positionValid,
         const pose::Vector3& positionOpenXr,
-        std::int64_t sampleTimeNanoseconds) noexcept;
+        std::int64_t sampleTimeNanoseconds,
+        bool triggerHeld = false,
+        bool orientationValid = false,
+        const pose::Quaternion& orientationOpenXr = {}) noexcept;
     void Cancel() noexcept;
     void Reset() noexcept;
 
     [[nodiscard]] bool IsActive() const noexcept { return hasPrevious_; }
     [[nodiscard]] bool IsDragMoved() const noexcept { return dragMoved_; }
+    [[nodiscard]] bool IsRotateActive() const noexcept { return hasPreviousOrientation_; }
     [[nodiscard]] pose::Vector3 AccumulatedDeltaOpenXr() const noexcept {
         return accumulatedOpenXr_;
     }
+    [[nodiscard]] float AccumulatedYawRadians() const noexcept {
+        return accumulatedYawRadians_;
+    }
+    [[nodiscard]] bool HasAnchor() const noexcept { return anchorValid_; }
+    [[nodiscard]] pose::Vector3 AnchorOpenXr() const noexcept { return anchorOpenXr_; }
 
 private:
     bool armed_ = false;
@@ -167,6 +180,12 @@ private:
     std::int64_t lastSampleTimeNanoseconds_ = 0;
     pose::Vector3 previousPosition_{};
     pose::Vector3 accumulatedOpenXr_{};
+    bool hasPreviousOrientation_ = false;
+    pose::Quaternion previousOrientation_{};
+    float accumulatedYawRadians_ = 0.0F;
+    float rotateDistanceRadians_ = 0.0F;
+    bool anchorValid_ = false;
+    pose::Vector3 anchorOpenXr_{};
 };
 
 // Character bone sample published by CampusActorController.LateUpdate on the

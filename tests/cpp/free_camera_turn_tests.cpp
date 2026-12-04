@@ -12,7 +12,10 @@ using gakumas::vr::camera::VrFreeCameraCommands;
 using gakumas::vr::camera::VrFreeCameraMode;
 using gakumas::vr::camera::VrFreeCameraRig;
 using gakumas::vr::camera::VrFreeCameraTurnMode;
+using gakumas::vr::camera::WorldGripTracker;
 using gakumas::vr::pose::Pose;
+using gakumas::vr::pose::Quaternion;
+using gakumas::vr::pose::Vector3;
 
 constexpr float kPi = 3.14159265358979323846F;
 
@@ -323,6 +326,57 @@ void TestFreeCameraLocomotionScale() {
                "Free camera stick movement scales by locomotionScale=0.5");
 }
 
+void TestWorldGripHandAnchoredRotation() {
+    WorldGripTracker tracker;
+    const Quaternion q0{0.0F, 0.0F, 0.0F, 1.0F};
+    const float yawHandStep = 0.30F;
+    const Quaternion q1{
+        0.0F, std::sin(-yawHandStep * 0.5F), 0.0F, std::cos(-yawHandStep * 0.5F)};
+
+    // Release sample first so WorldGripTracker arms before engaging grip.
+    tracker.Update(true, 0.0F, true, {0.2F, 1.0F, -0.5F}, 90'000'000LL, false, true, q0);
+    // Engage grip without trigger first (arming frame).
+    tracker.Update(true, 0.85F, true, {0.2F, 1.0F, -0.5F}, 100'000'000LL, false, true, q0);
+    // Move hand + squeeze trigger -> seeds trigger orientation on first held sample.
+    tracker.Update(true, 0.85F, true, {0.3F, 1.0F, -0.6F}, 116'000'000LL, true, true, q0);
+    // Rotate hand while still moving slightly.
+    tracker.Update(true, 0.85F, true, {0.35F, 1.0F, -0.7F}, 132'000'000LL, true, true, q1);
+    Expect(tracker.IsDragMoved(), "Rotation past threshold marks dragMoved");
+    ExpectNear(tracker.AccumulatedYawRadians(), yawHandStep, 1e-4F,
+               "WorldGripTracker accumulates hand yaw");
+    Expect(tracker.HasAnchor(), "WorldGripTracker reports current hand anchor");
+
+    // Verify exact hand-anchor world invariance in VrFreeCameraRig::Free:
+    // Before step: rig is at origin (0, 1, 0), yaw = 0, hand local anchor A_prev = (0.3, 0, 0.6).
+    // Hand moves to A_curr = (0.35, 0, 0.7) -> deltaLocal = -(A_curr - A_prev) = (-0.05, 0, -0.1)
+    // and hand turns clockwise (+yawHandStep) -> camera rig yaw changes by -yawHandStep.
+    // World point at hand BEFORE = rigPos_0 + R_y(0) * A_prev = (0.3, 1.0, 0.6).
+    // World point at hand AFTER  = rigPos_1 + R_y(-yawHandStep) * A_curr MUST equal (0.3, 1.0, 0.6)!
+    VrFreeCameraRig rig;
+    VrFreeCameraCommands commands;
+    commands.hasModeRequest = true;
+    commands.modeRequest = VrFreeCameraMode::Free;
+    commands.dtSeconds = 0.016F;
+    const Pose gamePose{{0.0F, 1.0F, 0.0F}, {0.0F, 0.0F, 0.0F, 1.0F}};
+    auto res = rig.Update(commands, VrFreeCameraAnchor{}, gamePose, false, {});
+    commands.hasModeRequest = false;
+    commands.worldGripLocalDelta = {-0.05F, 0.0F, -0.10F};
+    commands.worldGripYawDeltaRadians = -yawHandStep;
+    commands.worldGripAnchorValid = true;
+    commands.worldGripAnchorLocal = {0.35F, 0.0F, 0.70F};
+    res = rig.Update(commands, VrFreeCameraAnchor{}, gamePose, false, {});
+
+    const Vector3 rotatedAnchor = gakumas::vr::pose::Rotate(
+        res.rigPose.orientation, commands.worldGripAnchorLocal);
+    const Vector3 handWorldAfter{
+        res.rigPose.position.x + rotatedAnchor.x,
+        res.rigPose.position.y + rotatedAnchor.y,
+        res.rigPose.position.z + rotatedAnchor.z};
+    ExpectNear(handWorldAfter.x, 0.30F, 1e-4F, "Hand world anchor X remains pinned");
+    ExpectNear(handWorldAfter.y, 1.00F, 1e-4F, "Hand world anchor Y remains pinned");
+    ExpectNear(handWorldAfter.z, 0.60F, 1e-4F, "Hand world anchor Z remains pinned");
+}
+
 } // namespace
 
 int main() {
@@ -334,6 +388,7 @@ int main() {
     TestXButtonOffToFreeHandoffSeeding();
     TestWorldGripTrackerAndFreeCameraMove();
     TestFreeCameraLocomotionScale();
+    TestWorldGripHandAnchoredRotation();
     std::cout << "All free camera turn tests passed.\n";
     return 0;
 }

@@ -120,4 +120,19 @@ struct Pose {
     float headTranslationScale,
     Vector3& unityCameraLocalDelta) noexcept;
 
+// Map a tracking-space OpenXR point (such as a hand anchor) into Unity
+// rig-local coordinates relative to `openXrBaseline`.
+[[nodiscard]] bool TryMapOpenXrPointToUnityLocal(
+    const Vector3& pointOpenXr,
+    const Pose& openXrBaseline,
+    float headTranslationScale,
+    Vector3& unityLocalPoint) noexcept;
+
+// Extract incremental Unity +Y yaw delta (radians) from two consecutive OpenXR
+// tracking-space controller orientations without gimbal lock.
+[[nodiscard]] bool TryExtractWorldGripYawDelta(
+    const Quaternion& previousOrientationOpenXr,
+    const Quaternion& currentOrientationOpenXr,
+    float& handYawDeltaUnityRadians) noexcept;
+
 } // namespace gakumas::vr::pose

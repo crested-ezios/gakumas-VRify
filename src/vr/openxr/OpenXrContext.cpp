@@ -1745,12 +1745,21 @@ void OpenXrContext::SyncPointerInput(
         !aaMenuVisible_ && !panelAdjustMode_ &&
         camera::ReadVrFreeCameraMode() == camera::VrFreeCameraMode::Free;
     const auto& rightHand = pointers[1];
+    const pose::Quaternion rightGripOrientation{
+        rightHand.gripPose.orientation.x,
+        rightHand.gripPose.orientation.y,
+        rightHand.gripPose.orientation.z,
+        rightHand.gripPose.orientation.w,
+    };
     worldGripTracker_.Update(
         worldGripAllowed,
         rightHand.gripActive ? rightHand.gripValue : 0.0F,
         rightHand.gripPoseValid,
         ToPoseVector(rightHand.gripPose.position),
-        displayTime);
+        displayTime,
+        rightHand.triggerHeld,
+        rightHand.gripPoseValid,
+        rightGripOrientation);
 
     PollLivePauseButton(displayTime, log);
     PollCameraButtons(displayTime, log);
@@ -2831,7 +2840,7 @@ void OpenXrContext::RefreshStereoUiInputState(
         projectionReady && mirrorReady && stereoUiPanelVisible_ &&
         !frame.aaMenuVisible;
     frame.mirrorInputEnabled = mirrorReady && !aaMenuVisible_ &&
-        !panelAdjustMode_ &&
+        !panelAdjustMode_ && !worldGripTracker_.IsActive() &&
         (!projectionReady || frame.stereoUiPanelVisible);
     frame.mirrorPresentationChanged = frame.mirrorPresentationChanged ||
         (mirrorInputStateInitialized_.load(std::memory_order_acquire) &&
@@ -4340,6 +4349,23 @@ std::uint32_t OpenXrContext::PhotoPressCount() const noexcept {
 
 pose::Vector3 OpenXrContext::WorldGripAccumulatedOpenXr() const noexcept {
     return worldGripTracker_.AccumulatedDeltaOpenXr();
+}
+
+float OpenXrContext::WorldGripAccumulatedYawRadians() const noexcept {
+    return worldGripTracker_.AccumulatedYawRadians();
+}
+
+bool OpenXrContext::TryGetWorldGripAnchorOpenXr(
+    pose::Vector3& anchorOpenXr) const noexcept {
+    if (!worldGripTracker_.HasAnchor()) {
+        return false;
+    }
+    anchorOpenXr = worldGripTracker_.AnchorOpenXr();
+    return true;
+}
+
+bool OpenXrContext::IsWorldGripActive() const noexcept {
+    return worldGripTracker_.IsActive();
 }
 
 void OpenXrContext::SetAaMenuHooks(

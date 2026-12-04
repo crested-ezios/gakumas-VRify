@@ -541,4 +541,59 @@ bool TryMapWorldGripDelta(
     return IsFinite(unityCameraLocalDelta);
 }
 
+bool TryMapOpenXrPointToUnityLocal(
+    const Vector3& pointOpenXr,
+    const Pose& openXrBaseline,
+    float headTranslationScale,
+    Vector3& unityLocalPoint) noexcept {
+    if (!IsFinite(pointOpenXr) || !IsFinite(openXrBaseline.position) ||
+        !std::isfinite(headTranslationScale) || headTranslationScale < 0.0F) {
+        return false;
+    }
+    Quaternion baselineRotation{};
+    if (!TryNormalize(openXrBaseline.orientation, baselineRotation)) {
+        return false;
+    }
+    const Vector3 localOpenXr = Rotate(
+        Conjugate(baselineRotation),
+        Subtract(pointOpenXr, openXrBaseline.position));
+    const Pose localUnity = OpenXrToUnity({localOpenXr, {}});
+    unityLocalPoint = Scale(localUnity.position, headTranslationScale);
+    return IsFinite(unityLocalPoint);
+}
+
+bool TryExtractWorldGripYawDelta(
+    const Quaternion& previousOrientationOpenXr,
+    const Quaternion& currentOrientationOpenXr,
+    float& handYawDeltaUnityRadians) noexcept {
+    Quaternion previousNorm{};
+    Quaternion currentNorm{};
+    if (!TryNormalize(previousOrientationOpenXr, previousNorm) ||
+        !TryNormalize(currentOrientationOpenXr, currentNorm)) {
+        return false;
+    }
+    const Quaternion deltaOpenXr = Multiply(currentNorm, Conjugate(previousNorm));
+    Pose deltaUnity = OpenXrToUnity({{}, deltaOpenXr});
+    if (deltaUnity.orientation.w < 0.0F) {
+        deltaUnity.orientation = {
+            -deltaUnity.orientation.x,
+            -deltaUnity.orientation.y,
+            -deltaUnity.orientation.z,
+            -deltaUnity.orientation.w,
+        };
+    }
+    const float yawDelta = 2.0F * std::atan2(
+        deltaUnity.orientation.y, deltaUnity.orientation.w);
+    if (!std::isfinite(yawDelta)) {
+        return false;
+    }
+    // Reject single-frame tracking glitches/flips above ~45 degrees.
+    constexpr float kMaxStepRadians = 0.80F;
+    if (std::abs(yawDelta) > kMaxStepRadians) {
+        return false;
+    }
+    handYawDeltaUnityRadians = yawDelta;
+    return true;
+}
+
 } // namespace gakumas::vr::pose

@@ -147,7 +147,7 @@ namespace I18nData {
         { "vr_menu_roll_isolation", "地平线 Roll 隔离" },
         { "vr_menu_roll_isolation_help", "移除官方镜头的侧倾与进入 VR 时的初始歪头残留，防止转头时地平线歪斜晕眩，仅保留进入后的真实物理歪头动作。" },
         { "vr_menu_world_grip", "World Grip 空间拖拽" },
-        { "vr_menu_world_grip_help", "在自由相机模式下，按住右手 Grip 抓握键并移动手部，即可在 3D 空间中拖拽微调观察位置。" },
+        { "vr_menu_world_grip_help", "在自由相机模式下，按住右手 Grip 可平移空间；配合右手 Trigger 可绕手部锚点旋转。" },
         { "vr_menu_live_spatial_scale", "Live 角色尺度" },
         { "vr_menu_live_ipd_scale", "Live 瞳距倍率" },
         { "vr_menu_live_spatial_auto", "Live 自动联动头部与移动" },

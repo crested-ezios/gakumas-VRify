@@ -333,6 +333,10 @@ public:
     // Right-A presses routed to the game's photo shutter (photo scenes only).
     [[nodiscard]] std::uint32_t PhotoPressCount() const noexcept;
     [[nodiscard]] pose::Vector3 WorldGripAccumulatedOpenXr() const noexcept;
+    [[nodiscard]] float WorldGripAccumulatedYawRadians() const noexcept;
+    [[nodiscard]] bool TryGetWorldGripAnchorOpenXr(
+        pose::Vector3& anchorOpenXr) const noexcept;
+    [[nodiscard]] bool IsWorldGripActive() const noexcept;
     void SetAaMenuHooks(
         AaMenuPaintFn paint,
         AaMenuShutdownFn shutdown,

@@ -449,6 +449,23 @@ VrFreeCameraUpdateResult VrFreeCameraRig::Update(
                 freePosition_,
                 RotateAroundY(commands.worldGripLocalDelta, freeYawRadians_));
         }
+        if (std::isfinite(commands.worldGripYawDeltaRadians) &&
+            commands.worldGripYawDeltaRadians != 0.0F) {
+            const pose::Vector3 pivot =
+                (commands.worldGripAnchorValid &&
+                 pose::IsFinite(commands.worldGripAnchorLocal))
+                    ? Add(
+                          freePosition_,
+                          RotateAroundY(
+                              commands.worldGripAnchorLocal, freeYawRadians_))
+                    : (headPoseValid ? headPose.position : freePosition_);
+            freeYawRadians_ += commands.worldGripYawDeltaRadians;
+            freePosition_ = Add(
+                pivot,
+                RotateAroundY(
+                    Subtract(freePosition_, pivot),
+                    commands.worldGripYawDeltaRadians));
+        }
         lastPose_ = {freePosition_, QuaternionFromYaw(freeYawRadians_)};
         lastPoseValid_ = true;
         result.poseValid = true;
@@ -663,7 +680,10 @@ void WorldGripTracker::Update(
     float gripValue,
     bool positionValid,
     const pose::Vector3& positionOpenXr,
-    std::int64_t sampleTimeNanoseconds) noexcept {
+    std::int64_t sampleTimeNanoseconds,
+    bool triggerHeld,
+    bool orientationValid,
+    const pose::Quaternion& orientationOpenXr) noexcept {
     if (!allowed || sampleTimeNanoseconds <= 0 || !std::isfinite(gripValue)) {
         Cancel();
         return;
@@ -679,6 +699,11 @@ void WorldGripTracker::Update(
         hasPrevious_ = false;
         dragMoved_ = false;
         dragDistanceMeters_ = 0.0F;
+        hasPreviousOrientation_ = false;
+        previousOrientation_ = {};
+        rotateDistanceRadians_ = 0.0F;
+        anchorValid_ = false;
+        anchorOpenXr_ = {};
         armed_ = true;
         return;
     }
@@ -710,7 +735,32 @@ void WorldGripTracker::Update(
     }
     previousPosition_ = positionOpenXr;
     hasPrevious_ = true;
+    anchorOpenXr_ = positionOpenXr;
+    anchorValid_ = true;
     armed_ = false;
+
+    if (triggerHeld && orientationValid && pose::IsFinite(orientationOpenXr)) {
+        if (hasPreviousOrientation_) {
+            float yawStep = 0.0F;
+            if (pose::TryExtractWorldGripYawDelta(
+                    previousOrientation_, orientationOpenXr, yawStep)) {
+                const float nextYaw = accumulatedYawRadians_ + yawStep;
+                if (std::isfinite(nextYaw)) {
+                    accumulatedYawRadians_ = nextYaw;
+                    rotateDistanceRadians_ += std::abs(yawStep);
+                    if (rotateDistanceRadians_ >= kRotateActivationRadians) {
+                        dragMoved_ = true;
+                    }
+                }
+            }
+        }
+        previousOrientation_ = orientationOpenXr;
+        hasPreviousOrientation_ = true;
+    } else {
+        hasPreviousOrientation_ = false;
+        previousOrientation_ = {};
+        rotateDistanceRadians_ = 0.0F;
+    }
 }
 
 void WorldGripTracker::Cancel() noexcept {
@@ -718,6 +768,11 @@ void WorldGripTracker::Cancel() noexcept {
     hasPrevious_ = false;
     dragMoved_ = false;
     dragDistanceMeters_ = 0.0F;
+    hasPreviousOrientation_ = false;
+    previousOrientation_ = {};
+    rotateDistanceRadians_ = 0.0F;
+    anchorValid_ = false;
+    anchorOpenXr_ = {};
     lastSampleTimeNanoseconds_ = 0;
     previousPosition_ = {};
 }
@@ -725,6 +780,7 @@ void WorldGripTracker::Cancel() noexcept {
 void WorldGripTracker::Reset() noexcept {
     Cancel();
     accumulatedOpenXr_ = {};
+    accumulatedYawRadians_ = 0.0F;
 }
 
 } // namespace gakumas::vr::camera

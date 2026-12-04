@@ -1010,6 +1010,7 @@
         static std::uint32_t consumedCharaPresses = 0;
         static std::uint32_t consumedResetPresses = 0;
         static gakumas::vr::pose::Vector3 consumedWorldGripAccum{};
+        static float consumedWorldGripYawRadians = 0.0F;
 
         const std::int64_t now = gakumas::vr::pose::MonotonicNowNanoseconds();
         float dtSeconds = 0.0F;
@@ -1053,6 +1054,7 @@
                     input.worldGripAccumX,
                     input.worldGripAccumY,
                     input.worldGripAccumZ};
+                consumedWorldGripYawRadians = input.worldGripAccumYawRadians;
                 countersInitialized = true;
             }
             commands.modePresses = input.modePressCount - consumedModePresses;
@@ -1071,6 +1073,9 @@
                 currentWorldGripAccum.y - consumedWorldGripAccum.y,
                 currentWorldGripAccum.z - consumedWorldGripAccum.z};
             consumedWorldGripAccum = currentWorldGripAccum;
+            const float worldGripHandYawDelta =
+                input.worldGripAccumYawRadians - consumedWorldGripYawRadians;
+            consumedWorldGripYawRadians = input.worldGripAccumYawRadians;
 
             gakumas::vr::pose::PoseAdmission admission{};
             const bool ticketOk =
@@ -1096,6 +1101,23 @@
                             baseline.orientation,
                             activeSpatial.headTranslationScale,
                             commands.worldGripLocalDelta));
+                        if (std::isfinite(worldGripHandYawDelta) &&
+                            worldGripHandYawDelta != 0.0F) {
+                            commands.worldGripYawDeltaRadians =
+                                -worldGripHandYawDelta;
+                        }
+                        if (input.worldGripAnchorValid) {
+                            commands.worldGripAnchorValid =
+                                gakumas::vr::pose::TryMapOpenXrPointToUnityLocal(
+                                    {
+                                        input.worldGripAnchorOpenXrX,
+                                        input.worldGripAnchorOpenXrY,
+                                        input.worldGripAnchorOpenXrZ,
+                                    },
+                                    baseline,
+                                    activeSpatial.headTranslationScale,
+                                    commands.worldGripAnchorLocal);
+                        }
                     }
                 }
             }

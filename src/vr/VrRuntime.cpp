@@ -1397,6 +1397,15 @@ void VrRuntime::PublishPreparedOutputs(std::uint64_t runGeneration) {
     cameraInput.worldGripAccumX = worldGripAccum.x;
     cameraInput.worldGripAccumY = worldGripAccum.y;
     cameraInput.worldGripAccumZ = worldGripAccum.z;
+    cameraInput.worldGripAccumYawRadians =
+        openXr_.WorldGripAccumulatedYawRadians();
+    pose::Vector3 worldGripAnchor{};
+    if (openXr_.TryGetWorldGripAnchorOpenXr(worldGripAnchor)) {
+        cameraInput.worldGripAnchorValid = true;
+        cameraInput.worldGripAnchorOpenXrX = worldGripAnchor.x;
+        cameraInput.worldGripAnchorOpenXrY = worldGripAnchor.y;
+        cameraInput.worldGripAnchorOpenXrZ = worldGripAnchor.z;
+    }
     cameraInput.publishTimeNanoseconds = pose::MonotonicNowNanoseconds();
     cameraInputMailbox_.Publish(cameraInput);
 

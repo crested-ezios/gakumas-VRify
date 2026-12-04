@@ -585,6 +585,32 @@ void TestSpatialScaleProfileAndIpd() {
     ExpectNear(out.eyes[1].position.x, 10.20F + 0.064F, "right eye keeps scaled IPD after move");
 }
 
+void TestWorldGripPointAndYawMath() {
+    const Pose baseline{{0.1F, 1.0F, -0.2F}, {0.0F, 0.0F, 0.0F, 1.0F}};
+    Vector3 anchorLocal{};
+    Expect(gakumas::vr::pose::TryMapOpenXrPointToUnityLocal(
+               {0.3F, 1.2F, -0.7F}, baseline, 0.5F, anchorLocal),
+           "TryMapOpenXrPointToUnityLocal succeeds");
+    // OpenXR delta = (+0.2, +0.2, -0.5) -> Unity local = (+0.2, +0.2, +0.5) * 0.5
+    ExpectNear(anchorLocal.x, 0.10F, "anchor X mapped and scaled");
+    ExpectNear(anchorLocal.y, 0.10F, "anchor Y mapped and scaled");
+    ExpectNear(anchorLocal.z, 0.25F, "anchor Z inverted OpenXR->Unity and scaled");
+
+    // In OpenXR (+Y up, right-handed), turning right (-theta around +Y) yields
+    // positive Unity +Y yaw (+theta).
+    const float angle = 0.25F;
+    const Quaternion qPrev{0.0F, 0.0F, 0.0F, 1.0F};
+    const Quaternion qCurr{0.0F, std::sin(-angle * 0.5F), 0.0F, std::cos(-angle * 0.5F)};
+    float yawDelta = 0.0F;
+    Expect(gakumas::vr::pose::TryExtractWorldGripYawDelta(qPrev, qCurr, yawDelta),
+           "TryExtractWorldGripYawDelta succeeds");
+    ExpectNear(yawDelta, angle, "OpenXR clockwise yaw maps to +Unity yaw");
+
+    const Quaternion qSpike{0.0F, std::sin(-1.2F * 0.5F), 0.0F, std::cos(-1.2F * 0.5F)};
+    Expect(!gakumas::vr::pose::TryExtractWorldGripYawDelta(qPrev, qSpike, yawDelta),
+           "Tracking orientation spike must be rejected");
+}
+
 int main() {
     TestCoordinateConversionAndComposition();
     TestOffsetPoseOnLocalX();
@@ -594,6 +620,7 @@ int main() {
     TestProjectionScalarIntrinsics();
     TestRollIsolationComposition();
     TestSpatialScaleProfileAndIpd();
+    TestWorldGripPointAndYawMath();
     std::cout << "Head-pose core tests passed.\n";
     return 0;
 }
