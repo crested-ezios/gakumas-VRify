@@ -97,4 +97,4 @@ pwsh -NoProfile -File build.ps1 -Mode Plugin -Configuration Release
 ### 架构与许可
 - [插件指南与接口规范](docs/GAKULOADER_PLUGIN.md)
 - [相机共享报告](docs/CAMERA_COEXIST.md)
-- 项目遵循 [GPL-3.0 许可证](LICENSE)。GakuLoader SDK 遵循 MIT 许可证，第三方组件遵循各自许可，详见 [第三方通知](THIRD_PARTY_NOTICES.md)。
+- 项目遵循 [GPL-3.0 许可证](LICENSE)。GakuLoader SDK 遵循 MIT 许可证；姿态 Roll 隔离、World Grip 空间拖拽、Live/非 Live 尺度与瞳距 Profile 以及非 Live 3D/视频降级熔断逻辑参考并移植自 [deadpixel134/gakumas-vr](https://github.com/deadpixel134/gakumas-vr)（`GPL-3.0-only`）；其他第三方组件遵循各自许可，详见 [第三方通知](THIRD_PARTY_NOTICES.md)。

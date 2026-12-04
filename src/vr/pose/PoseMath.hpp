@@ -85,9 +85,10 @@ struct Pose {
     float rollRadians,
     Quaternion& out) noexcept;
 
-// Roll-isolated pose composition: removes HMD entry-tilt roll leakage (from
-// multiplying raw relative quaternions at a tilted origin) and optionally strips
-// game camera Dutch-angle roll so only post-entry physical head tilt remains.
+// Roll-isolated pose composition and World Grip delta mapping adapted from
+// deadpixel134/gakumas-vr (GPL-3.0-only): removes HMD entry-tilt roll leakage
+// (from multiplying raw relative quaternions at a tilted origin) and optionally
+// strips game camera Dutch-angle roll so only post-entry physical head tilt remains.
 [[nodiscard]] bool TryComposeGamePoseRollIsolated(
     const Pose& gameRequested,
     const Pose& openXrBaseline,

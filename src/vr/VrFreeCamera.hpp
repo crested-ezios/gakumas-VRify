@@ -136,6 +136,7 @@ struct VrFreeCameraCommands {
     pose::Vector3 worldGripLocalDelta{};
 };
 
+// World Grip locomotion tracker adapted from deadpixel134/gakumas-vr (GPL-3.0-only).
 class WorldGripTracker final {
 public:
     static constexpr float kEngageThreshold = 0.72F;

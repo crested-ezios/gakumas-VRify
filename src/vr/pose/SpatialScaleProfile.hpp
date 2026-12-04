@@ -1,5 +1,7 @@
 #pragma once
 
+// Spatial scale profile math adapted from deadpixel134/gakumas-vr (GPL-3.0-only).
+
 #include <algorithm>
 #include <cmath>
 

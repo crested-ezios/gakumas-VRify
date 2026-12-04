@@ -35,3 +35,7 @@ See [patches/README.md](patches/README.md) for the pipeline and named seam contr
 5. Run the boundary/source-layout checks, relevant public tests, a Release build and packaging. Record separate hardware acceptance when changing runtime behavior.
 
 Keep generated dependency checkouts and private component implementations outside this repository. Build and test commands are in [BUILDING.md](BUILDING.md); licenses remain governed by [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the original component terms.
+
+## Reference adaptations
+
+Selected VR ergonomics and stereo safety algorithms (roll-isolated head pose composition, World Grip locomotion, Live/non-Live spatial scale and IPD profiles, and non-Live 3D/video degradation and fallback fuse policies) are adapted from [deadpixel134/gakumas-vr](https://github.com/deadpixel134/gakumas-vr) (`@TBluebox12` and contributors, `GPL-3.0-only`, commit `542cf957d52a8f1c0c7d096ee0636229399d9e9d`) under [GPL-3.0](LICENSE) and recorded in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

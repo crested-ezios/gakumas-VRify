@@ -42,4 +42,4 @@
 
 公開テストは合成フィクスチャと mock host を使用します。製品ホスト、Localify、Motion の実装を用いる任意の統合テストには、別途対応するソースが必要です。[ビルド手順](BUILDING.md)を参照してください。
 
-本プロジェクトは [GPL-3.0](LICENSE) で配布します。Loader SDK は MIT ライセンスを保持します。他のコンポーネントとコントローラー画像には各自の条件が適用されます。[第三者通知](THIRD_PARTY_NOTICES.md)を参照してください。ゲームアセットやゲーム本体は含みません。
+本プロジェクトは [GPL-3.0](LICENSE) で配布します。Loader SDK は MIT ライセンスを保持します。姿勢の Roll 分離合成、World Grip 空間ドラッグ、Live/非 Live の空間スケールおよび IPD プロファイル、非 Live 3D/動画のフォールバック判定とサーキットブレーカーは [deadpixel134/gakumas-vr](https://github.com/deadpixel134/gakumas-vr)（`GPL-3.0-only`）からの移植・改変を含みます。他のコンポーネントとコントローラー画像には各自の条件が適用されます。[第三者通知](THIRD_PARTY_NOTICES.md)を参照してください。ゲームアセットやゲーム本体は含みません。

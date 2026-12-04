@@ -87,6 +87,11 @@ New-Item -ItemType Directory -Path $vrConfigRoot -Force | Out-Null
 
 Copy-Item -LiteralPath $versionDll -Destination (Join-Path $packageRoot 'version.dll') -Force
 Copy-Item -LiteralPath $loaderDll -Destination (Join-Path $packageRoot 'openxr_loader.dll') -Force
+$vrLicensesRoot = Join-Path $vrConfigRoot 'licenses'
+New-Item -ItemType Directory -Path $vrLicensesRoot -Force | Out-Null
+Copy-Item -LiteralPath $loaderLicense -Destination (Join-Path $vrLicensesRoot 'OpenXR-loader.txt') -Force
+Copy-Item -LiteralPath (Join-Path $projectRoot 'LICENSE') -Destination (Join-Path $vrLicensesRoot 'GakuVRify.txt') -Force
+Copy-Item -LiteralPath (Join-Path $projectRoot 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $vrLicensesRoot 'THIRD_PARTY_NOTICES.md') -Force
 Copy-Item -LiteralPath (Join-Path $projectRoot '.upstream/localify/resource/config.json') `
     -Destination (Join-Path $localifyConfigRoot 'config.json') -Force
 $localizationSource = Join-Path $projectRoot '.upstream/localify/resource/localizationConfig.json'

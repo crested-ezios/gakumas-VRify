@@ -42,4 +42,4 @@
 
 公開檢查使用合成測試資料與 mock host。選用的正式宿主、Localify、Motion 原始碼整合測試需要另行提供對應原始碼，見[建置指南](BUILDING.md)。
 
-專案採用 [GPL-3.0](LICENSE)。Loader SDK 保留 MIT 授權；其他元件及控制器插圖保留各自條款，見[第三方通知](THIRD_PARTY_NOTICES.md)。倉庫不包含遊戲資源或遊戲安裝檔案。
+專案採用 [GPL-3.0](LICENSE)。Loader SDK 保留 MIT 授權；姿態 Roll 隔離、World Grip 空間拖曳、Live／非 Live 尺度與瞳距 Profile 以及非 Live 3D／影片降級熔斷邏輯參考並移植自 [deadpixel134/gakumas-vr](https://github.com/deadpixel134/gakumas-vr)（`GPL-3.0-only`）；其他元件及控制器插圖保留各自條款，見[第三方通知](THIRD_PARTY_NOTICES.md)。倉庫不包含遊戲資源或遊戲安裝檔案。

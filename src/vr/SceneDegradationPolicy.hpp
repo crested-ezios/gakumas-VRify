@@ -1,5 +1,8 @@
 #pragma once
 
+// Scene eligibility classification, startup stability gating, and fallback fuse
+// policy adapted from deadpixel134/gakumas-vr (GPL-3.0-only).
+
 #include <algorithm>
 #include <atomic>
 #include <cmath>

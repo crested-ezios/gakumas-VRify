@@ -42,4 +42,4 @@ The [upstream Releases](https://github.com/KagaminTheMirror/gakumas-VRify/releas
 
 The public checks use synthetic fixtures and a mock host. Optional production-host/Localify/Motion integration checks require separately supplied source trees; see [BUILDING.md](BUILDING.md).
 
-The project is distributed under [GPL-3.0](LICENSE). The Loader SDK retains its MIT license. Other components and controller illustrations retain their own terms; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Game assets and game installations are not included.
+The project is distributed under [GPL-3.0](LICENSE). The Loader SDK retains its MIT license. Roll-isolated pose composition, World Grip locomotion, Live/non-Live spatial scale and IPD profiles, and non-Live 3D/video degradation & fallback fuse logic include adaptations from [deadpixel134/gakumas-vr](https://github.com/deadpixel134/gakumas-vr) (`GPL-3.0-only`). Other components and controller illustrations retain their own terms; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Game assets and game installations are not included.
