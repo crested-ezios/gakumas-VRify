@@ -14,6 +14,7 @@
 #include "vr/i18n/VrI18n.hpp"
 #include "vr/config/VrifyConfig.hpp"
 #include <atomic>
+#include <cstring>
 #include <filesystem>
 #include <exception>
 #include <iterator>
@@ -400,11 +401,15 @@ extern "C" GAKU_PLUGIN_EXPORT GakuStatus GakuPlugin_QueryMetadata(
     uint32_t abi, uint32_t size, GakuPluginMetadataV1* output) {
     if (abi != GAKU_METADATA_ABI_VERSION) return GAKU_E_VERSION;
     if (!output) return GAKU_E_INVALID_ARGUMENT;
-    if (size < sizeof(*output)) return GAKU_E_SIZE;
+    if (size < GAKU_METADATA_V1_BASE_SIZE) return GAKU_E_SIZE;
     static const char* const kMaintainers[] = {"crested-ezios"};
+    static const char* const kAuxiliaryDlls[] = {"openxr_loader.dll"};
+    const uint32_t negotiatedSize = (size >= sizeof(GakuPluginMetadataV1))
+        ? static_cast<uint32_t>(sizeof(GakuPluginMetadataV1))
+        : static_cast<uint32_t>(GAKU_METADATA_V1_BASE_SIZE);
     GakuPluginMetadataV1 metadata{};
     metadata.abiVersion = GAKU_METADATA_ABI_VERSION;
-    metadata.structSize = sizeof(metadata);
+    metadata.structSize = negotiatedSize;
     metadata.originalAuthor = "KagaminTheMirror";
     metadata.maintainerCount = static_cast<uint32_t>(std::size(kMaintainers));
     metadata.maintainers = kMaintainers;
@@ -415,6 +420,12 @@ extern "C" GAKU_PLUGIN_EXPORT GakuStatus GakuPlugin_QueryMetadata(
     metadata.issuesUrl = "https://github.com/crested-ezios/gakumas-VRify/issues";
     metadata.license = "GPL-3.0";
     metadata.minLoaderVersion = "1.1.0";
-    *output = metadata;
+    metadata.auxiliaryDllCount = static_cast<uint32_t>(std::size(kAuxiliaryDlls));
+    metadata.auxiliaryDlls = kAuxiliaryDlls;
+    if (size >= sizeof(GakuPluginMetadataV1)) {
+        metadata.hasRevision = 1u;
+        metadata.revision = 1u;
+    }
+    std::memcpy(output, &metadata, negotiatedSize);
     return GAKU_OK;
 }

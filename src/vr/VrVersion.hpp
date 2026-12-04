@@ -2,4 +2,4 @@
 
 // VR package/runtime version. The upstream Localify PLUGIN_VERSION remains
 // untouched so upstream-owned files stay byte-for-byte mergeable.
-#define GAKUMAS_VR_VERSION "v1.2.1"
+#define GAKUMAS_VR_VERSION "1.2.1+gaku.1"
