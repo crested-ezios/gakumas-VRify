@@ -141,3 +141,4 @@ set_target_properties(vr-menu-preview PROPERTIES
 add_custom_command(TARGET vr-menu-preview POST_BUILD
     COMMAND "${Python3_EXECUTABLE}" "${PROJECT_ROOT}/scripts/source-pipeline.py" record-binary
         --binary "$<TARGET_FILE:vr-menu-preview>" --mode Tool VERBATIM)
+set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT vr-menu-preview)
