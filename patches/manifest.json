@@ -274,6 +274,23 @@
                 "src/GakumasLocalify/Il2cppUtils.hpp": "bd9e5d2e6515d3b0812e62f48c2e3e1c073bd041"
             },
             "sha256": "6512818a0beadda365c34372807222b8f7278dadd1b7bac38438e3be173fb5d0"
+        },
+        {
+            "file": "compat/unityresolve-arity.patch",
+            "purpose": "Advance wildcard index in UnityResolve Class::Get<Method> and guard name-only fallback to empty args",
+            "checks": [
+                "test-source-pipeline"
+            ],
+            "before": {
+                "src/deps/UnityResolve/UnityResolve.hpp": "734396410dc99c4155e7f663fbb81f3557cb5198e960b1897f8ac7b83aa4c459"
+            },
+            "after": {
+                "src/deps/UnityResolve/UnityResolve.hpp": "2b3e1d41b9bb319a109e1ee87257bff194bc51300ca6236e4748c864c1996407"
+            },
+            "inputBlobs": {
+                "src/deps/UnityResolve/UnityResolve.hpp": "bf5b4df3822b1970b072d1cbb2ed051f3c74e8ca"
+            },
+            "sha256": "911d65743dc7313ba75c9b531ca05f0e5fef55e66a6c388cb4dc2de58874883c"
         }
     ]
 }
