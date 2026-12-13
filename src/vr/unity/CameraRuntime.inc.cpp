@@ -42,6 +42,9 @@
     gakumas::vr::UnityStereoRenderer unityStereoRenderer{};
     void SetFpHeadColorSkip(bool hidden, const char* reason) noexcept;
     void LogFpHeadActorShadowTag(void* pass) noexcept;
+#ifdef GAKU_VRIFY_HOSTED
+    void CleanupStaleHostedShadowAddState() noexcept;
+#endif
     thread_local std::uint32_t unityRenderPipelineDepth = 0;
     thread_local std::uint32_t unityRenderLoopDepth = 0;
     UnityResolve::Method* eyePassEventGetter = nullptr;

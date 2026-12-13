@@ -148,11 +148,19 @@ bool WantCode(const Method* method) {
         n == "SetEvent" || n == "Initialize" || n == "ProcessFrame" || n == "LateUpdate" ||
         n == "UpdateRotate" || n == "SetActorsAsync" || n == "OnAfterLoaded";
 }
+Class* TryGetClass(const char* assemblyName, const char* spaceName, const char* className) {
+    const auto assembly = UnityResolve::Get(assemblyName);
+    return assembly ? assembly->Get(className, spaceName) : nullptr;
+}
 void DumpClass(const Entry& e) {
-    auto* c = Il2cppUtils::GetClass(e.assembly, e.space, e.name);
+    if (std::strcmp(e.name, "PanoramaCameraSwitcher") == 0 &&
+        !GakumasLocal::Config::vrDiagnosticsStartupEnabled) {
+        return;
+    }
+    auto* c = TryGetClass(e.assembly, e.space, e.name);
     if (c && (c->name == "<SetActorsAsync>d__48" || c->name == "<LoadLookAtEffectorAsync>d__13")) {
         const char* ownerName = c->name == "<SetActorsAsync>d__48" ? "Live3DPresenter" : "LiveResourceManager";
-        auto* owner = Il2cppUtils::GetClass("Assembly-CSharp.dll", "Campus.Live", ownerName);
+        auto* owner = TryGetClass("Assembly-CSharp.dll", "Campus.Live", ownerName);
         bool matched = false;
         void* iterator = nullptr;
         if (owner) while (auto* nested = UnityResolve::Invoke<void*>("il2cpp_class_get_nested_types", owner->address, &iterator))
@@ -1094,7 +1102,8 @@ void Sample(void* object, unsigned depth, std::unordered_set<void*>& visited, bo
 } // namespace
 
 void TickCommonLiveGazeProbe() noexcept {
-    if (!GakumasLocal::Config::vrRuntimeStartupEnabled) return;
+    if (!GakumasLocal::Config::vrRuntimeStartupEnabled ||
+        GakumasLocal::Config::vrNativeOnly) return;
     try {
         const auto now = Clock::now();
         if (now >= nextWork) {

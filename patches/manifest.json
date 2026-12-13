@@ -257,6 +257,23 @@
                 "src/GakumasLocalify/Local.cpp": "ec63c19ae2d2df1ebced68cc9d5a78c79daa046e"
             },
             "sha256": "ee9830e2350490bfe6f00b1411d14c2bddc8c31a7725a1aa743fcff3a6949624"
+        },
+        {
+            "file": "compat/il2cpp-getclass-debug.patch",
+            "purpose": "Downgrade Il2cppUtils::GetClass missing assembly/class logs from Error to Debug to match upstream-aligned optional probes",
+            "checks": [
+                "test-source-pipeline"
+            ],
+            "before": {
+                "src/GakumasLocalify/Il2cppUtils.hpp": "85a2e57ff70ae6d20a96f5b6012f04b05727ed870e19931ff4418dc3c2e21235"
+            },
+            "after": {
+                "src/GakumasLocalify/Il2cppUtils.hpp": "a342763fc854caf825c4c6f6ef2242fafdaf8c648c7873cc9ff60d5d97289db9"
+            },
+            "inputBlobs": {
+                "src/GakumasLocalify/Il2cppUtils.hpp": "bd9e5d2e6515d3b0812e62f48c2e3e1c073bd041"
+            },
+            "sha256": "6512818a0beadda365c34372807222b8f7278dadd1b7bac38438e3be173fb5d0"
         }
     ]
 }

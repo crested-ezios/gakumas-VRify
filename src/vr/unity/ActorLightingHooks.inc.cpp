@@ -304,6 +304,120 @@
         });
     }
 
+    struct ActorShadowAddRenderPassesState {
+        bool anchored = false;
+        bool viewPatched = false;
+    };
+
+    ActorShadowAddRenderPassesState BeginDrawActorShadowAddRenderPasses(
+        void* renderingData) noexcept {
+        ActorShadowAddRenderPassesState state{};
+        PrepareActorShadowFeatureCall();
+#ifdef GKMS_WINDOWS
+        try {
+            state.anchored =
+                unityStereoRenderer.BeginActorShadowSourceAnchor(
+                    "actor-shadow-add");
+        } catch (...) {
+            ReportVrUnityHookException();
+        }
+        try {
+            state.viewPatched =
+                unityStereoRenderer.BeginActorShadowViewPatch(renderingData);
+        } catch (...) {
+            ReportVrUnityHookException();
+        }
+#else
+        (void)renderingData;
+#endif
+        return state;
+    }
+
+    void EndDrawActorShadowAddRenderPasses(
+        void* passSelf,
+        void* renderingData,
+        ActorShadowAddRenderPassesState state) noexcept {
+#ifdef GKMS_WINDOWS
+        if (state.viewPatched) {
+            try {
+                unityStereoRenderer.EndActorShadowViewPatch(renderingData);
+            } catch (...) {
+                ReportVrUnityHookException();
+            }
+        }
+        CaptureActorShadowLeftData(passSelf);
+        if (state.anchored) {
+            try {
+                unityStereoRenderer.EndActorShadowSourceAnchor();
+            } catch (...) {
+                ReportVrUnityHookException();
+            }
+        }
+#else
+        (void)passSelf;
+        (void)renderingData;
+        (void)state;
+#endif
+    }
+
+#ifdef GAKU_VRIFY_HOSTED
+    thread_local ActorShadowAddRenderPassesState hostedShadowAddState{};
+
+    void CleanupStaleHostedShadowAddState() noexcept {
+#ifdef GKMS_WINDOWS
+        if (hostedShadowAddState.viewPatched) {
+            unityStereoRenderer.EndActorShadowViewPatch(nullptr);
+            hostedShadowAddState.viewPatched = false;
+        }
+        if (hostedShadowAddState.anchored) {
+            unityStereoRenderer.EndActorShadowSourceAnchor();
+            hostedShadowAddState.anchored = false;
+        }
+#endif
+    }
+
+    void BeforeHostedDrawActorShadowAddRenderPasses(
+        void* passSelf,
+        void* renderer,
+        void* renderingData,
+        std::uint8_t* outBypass) noexcept {
+        (void)passSelf;
+        (void)renderer;
+        CleanupStaleHostedShadowAddState();
+        if (!IsVrUnityRuntimeEnabled()) {
+            return;
+        }
+        if (outBypass != nullptr && *outBypass != 0U) {
+            return;
+        }
+        hostedShadowAddState =
+            BeginDrawActorShadowAddRenderPasses(renderingData);
+    }
+
+    void AfterHostedDrawActorShadowAddRenderPasses(
+        void* passSelf,
+        void* renderer,
+        void* renderingData) noexcept {
+        (void)renderer;
+        const auto state = std::exchange(hostedShadowAddState, {});
+        if (!IsVrUnityRuntimeEnabled()) {
+#ifdef GKMS_WINDOWS
+            if (state.viewPatched) {
+                unityStereoRenderer.EndActorShadowViewPatch(renderingData);
+            }
+            if (state.anchored) {
+                unityStereoRenderer.EndActorShadowSourceAnchor();
+            }
+#else
+            (void)passSelf;
+            (void)renderingData;
+#endif
+            return;
+        }
+        EndDrawActorShadowAddRenderPasses(passSelf, renderingData, state);
+    }
+#endif
+
     // The un-inlinable ancestor of Setup/UpdateShadowData: AddRenderPasses
     // is virtual (slot 7) and URP invokes it polymorphically while walking
     // the renderer-feature list, so LTCG cannot fold it into a caller.
@@ -319,38 +433,22 @@
             return;
         }
 #endif
-        PrepareActorShadowFeatureCall();
-        RunWithActorShadowAnchor("actor-shadow-add", [&] {
-#ifdef GKMS_WINDOWS
-            bool viewPatched = false;
-            try {
-                viewPatched = unityStereoRenderer.BeginActorShadowViewPatch(
-                    renderingData);
-            } catch (...) {
-                ReportVrUnityHookException();
-            }
-            try {
-                DrawActorShadowPass_AddRenderPasses_Orig(
-                    self, renderer, renderingData, method);
-            } catch (...) {
-                if (viewPatched) {
-                    unityStereoRenderer.EndActorShadowViewPatch(renderingData);
-                }
-                throw;
-            }
-            if (viewPatched) {
-                try {
-                    unityStereoRenderer.EndActorShadowViewPatch(renderingData);
-                } catch (...) {
-                    ReportVrUnityHookException();
-                }
-            }
-            CaptureActorShadowLeftData(self);
-#else
+        const auto state = BeginDrawActorShadowAddRenderPasses(renderingData);
+        try {
             DrawActorShadowPass_AddRenderPasses_Orig(
                 self, renderer, renderingData, method);
+        } catch (...) {
+#ifdef GKMS_WINDOWS
+            if (state.viewPatched) {
+                unityStereoRenderer.EndActorShadowViewPatch(renderingData);
+            }
+            if (state.anchored) {
+                unityStereoRenderer.EndActorShadowSourceAnchor();
+            }
 #endif
-        });
+            throw;
+        }
+        EndDrawActorShadowAddRenderPasses(self, renderingData, state);
     }
 
     DEFINE_HOOK(void, CampusActorParameterPass_Execute,

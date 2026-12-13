@@ -123,6 +123,9 @@
 
     void AfterHostedRenderLoop(bool isNormalOuterFrame) {
         AfterRenderLoopBody(isNormalOuterFrame && IsVrUnityRuntimeEnabled());
+        if (isNormalOuterFrame && unityRenderLoopDepth == 0U) {
+            CleanupStaleHostedShadowAddState();
+        }
     }
 #endif
 

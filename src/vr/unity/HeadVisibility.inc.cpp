@@ -166,8 +166,12 @@
             "ShaderTagId");
         auto* actorShadowPassClass = Il2cppUtils::GetClass(
             "vl-unity.Runtime.dll", "VL.Rendering", "ActorShadowPass");
-        auto* preDepthClass = Il2cppUtils::GetClass(
-            "vl-unity.Runtime.dll", "VL.Rendering", "VLPreDepthIDPass");
+        UnityResolve::Class* preDepthClass = nullptr;
+        if (AreVrUnityCameraDiagnosticsEnabled()) {
+            if (const auto vlAssembly = UnityResolve::Get("vl-unity.Runtime.dll")) {
+                preDepthClass = vlAssembly->Get("VLPreDepthIDPass", "VL.Rendering");
+            }
+        }
         fpHeadSkipApi.getComponentsInChildren = FindExactInstanceMethod(
             gameObjectClass,
             "GetComponentsInChildren",
@@ -496,7 +500,8 @@
     }
 
     void LogFpHeadActorShadowTag(void* pass) noexcept {
-        if (fpHeadSkipApi.shadowTagLogged || pass == nullptr) {
+        if (!AreVrUnityCameraDiagnosticsEnabled() ||
+            fpHeadSkipApi.shadowTagLogged || pass == nullptr) {
             return;
         }
         fpHeadSkipApi.shadowTagLogged = true;

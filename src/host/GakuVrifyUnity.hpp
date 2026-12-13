@@ -25,6 +25,8 @@ bool SharedCameraTargetReady(uint32_t kind) noexcept;
 // GakuLoader-API RenderFrame & RenderCoordination (3-layer cooperation).
 bool UseHostRenderFrame();
 bool HostRenderFrameConnected() noexcept;
+bool UseHostShadowPass() noexcept;
+bool HostShadowPassConnected() noexcept;
 bool UseRenderCoordPushState() noexcept;
 bool UseRenderCoordCameraEvents() noexcept;
 void RegisterCameraRole(void* camera, uint32_t role) noexcept;

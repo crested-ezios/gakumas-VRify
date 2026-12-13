@@ -5,6 +5,7 @@
 #include "GakuCamera.h"
 #include "GakuCameraAuthority.h"
 #include "GakuRenderCoordination.h"
+#include "GakuShadowPass.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -36,6 +37,13 @@ bool renderCoordValid = false;
 uint32_t renderCoordCaps = 0;
 std::atomic<bool> renderCoordConnected{false};
 unsigned char renderCoordUser{};
+
+GakuShadowPassServiceV1 shadowPass{};
+bool shadowPassSelected = false;
+bool shadowPassValid = false;
+std::atomic<bool> shadowPassConnected{false};
+unsigned char shadowPassUser{};
+
 std::mutex registeredRolesMutex{};
 std::vector<void*> registeredRoleCameras{};
 
@@ -89,6 +97,21 @@ void QueryHostRenderServices() {
         auth.abiVersion == GAKU_CAMERA_AUTHORITY_VERSION && auth.structSize >= sizeof(auth)) {
         cameraAuthority = auth;
         cameraAuthorityValid = true;
+    }
+
+    GakuShadowPassServiceV1 sp{};
+    const auto spStatus = cameraHost.queryService(cameraHost.hostContext, GAKU_SERVICE_SHADOW_PASS,
+        GAKU_SHADOW_PASS_VERSION, sizeof(sp), &sp);
+    if (spStatus != GAKU_E_UNAVAILABLE) {
+        shadowPassSelected = true;
+        if (spStatus == GAKU_OK && sp.abiVersion == GAKU_SHADOW_PASS_VERSION &&
+            sp.structSize >= sizeof(sp) && sp.context &&
+            sp.registerObserver && sp.unregisterObserver) {
+            shadowPass = sp;
+            shadowPassValid = true;
+        } else {
+            GakumasLocal::Log::ErrorFmt("VRIFY_SHADOW_PASS incompatible service status=%d", spStatus);
+        }
     }
 }
 
@@ -212,6 +235,31 @@ void ConnectHostCoordination() {
         cameraAuthorityRegistered.store(st == GAKU_OK, std::memory_order_release);
         GakumasLocal::Log::InfoFmt("VRIFY_CAMERA_AUTHORITY register status=%d", st);
     }
+
+    if (shadowPassValid && !shadowPassConnected.load(std::memory_order_acquire)) {
+        GakuShadowPassCallbacksV1 spCallbacks{};
+        spCallbacks.abiVersion = GAKU_SHADOW_PASS_VERSION;
+        spCallbacks.structSize = sizeof(spCallbacks);
+        spCallbacks.userData = &shadowPassUser;
+        spCallbacks.onBeforeAddRenderPasses = [](void*, void* passSelf, void* renderer,
+            void* renderingData, uint8_t* outBypass) {
+            if (!IsUnityAccepting() || !unityReady.load(std::memory_order_acquire)) return;
+            GakumasLocal::HookMain::BeforeHostedDrawActorShadowAddRenderPasses(
+                passSelf, renderer, renderingData, outBypass);
+        };
+        spCallbacks.onAfterAddRenderPasses = [](void*, void* passSelf, void* renderer,
+            void* renderingData) {
+            if (!IsUnityAccepting() || !unityReady.load(std::memory_order_acquire)) {
+                GakumasLocal::HookMain::CleanupStaleHostedShadowAddState();
+                return;
+            }
+            GakumasLocal::HookMain::AfterHostedDrawActorShadowAddRenderPasses(
+                passSelf, renderer, renderingData);
+        };
+        const auto st = shadowPass.registerObserver(shadowPass.context, &spCallbacks);
+        shadowPassConnected.store(st == GAKU_OK, std::memory_order_release);
+        GakumasLocal::Log::InfoFmt("VRIFY_SHADOW_PASS register status=%d", st);
+    }
 }
 
 class HostedHookInstaller final : public GakumasLocal::HookInstaller {
@@ -246,6 +294,14 @@ bool UseHostRenderFrame() {
 
 bool HostRenderFrameConnected() noexcept {
     return hostRenderFrameConnected.load(std::memory_order_acquire);
+}
+
+bool UseHostShadowPass() noexcept {
+    return shadowPassSelected;
+}
+
+bool HostShadowPassConnected() noexcept {
+    return shadowPassConnected.load(std::memory_order_acquire);
 }
 
 bool UseRenderCoordPushState() noexcept {
@@ -489,6 +545,9 @@ void CloseUnityAdmission() noexcept {
         for (void* cam : toRemove) {
             try { (void)renderCoord.unregisterCameraRole(renderCoord.context, cam); } catch (...) {}
         }
+    }
+    if (shadowPassConnected.exchange(false, std::memory_order_acq_rel) && shadowPass.unregisterObserver) {
+        try { (void)shadowPass.unregisterObserver(shadowPass.context); } catch (...) {}
     }
     if (renderCoordConnected.exchange(false, std::memory_order_acq_rel) && renderCoord.unregisterObserver) {
         try { (void)renderCoord.unregisterObserver(renderCoord.context); } catch (...) {}

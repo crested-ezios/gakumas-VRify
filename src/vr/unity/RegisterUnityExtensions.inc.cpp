@@ -782,11 +782,17 @@
                 }
                 return nullptr;
             };
-            const void* addRenderPassesAddr =
-                resolveDrawActorShadowAddRenderPasses();
-            ADD_HOOK(
-                DrawActorShadowPass_AddRenderPasses,
-                const_cast<void*>(addRenderPassesAddr));
+            const void* addRenderPassesAddr = nullptr;
+#ifdef GAKU_VRIFY_HOSTED
+            if (!GakumasVR::Hosted::UseHostShadowPass())
+#endif
+            {
+                addRenderPassesAddr =
+                    resolveDrawActorShadowAddRenderPasses();
+                ADD_HOOK(
+                    DrawActorShadowPass_AddRenderPasses,
+                    const_cast<void*>(addRenderPassesAddr));
+            }
 #ifdef GKMS_WINDOWS
             // ADD_HOOK only reports through printf (no console on the game
             // process), so mirror the resolve results into vr.log; the
@@ -833,6 +839,10 @@
                 std::ostringstream resolveStream;
                 resolveStream << "[VR][shadow] SHADOW_HOOK_RESOLVE"
                               << " addRenderPasses=" << addRenderPassesAddr
+#ifdef GAKU_VRIFY_HOSTED
+                              << " hostShadowPass="
+                              << (GakumasVR::Hosted::HostShadowPassConnected() ? 1 : 0)
+#endif
                               << " drawShadow="
                               << (actorShadowDrawMethod != nullptr
                                       ? actorShadowDrawMethod->function : nullptr)
@@ -935,8 +945,8 @@
             };
             const auto resolveUpdatePenlightParams = []() -> void* {
                 static constexpr const char* kAssemblies[] = {
-                    "Assembly-CSharp.dll",
                     "campus-submodule.Runtime.dll",
+                    "Assembly-CSharp.dll",
                 };
                 for (const char* assembly : kAssemblies) {
                     auto* klass = Il2cppUtils::GetClass(
@@ -976,8 +986,8 @@
             const auto resolveCrowdRender =
                 [&crowdRenderSignature]() -> void* {
                 static constexpr const char* kAssemblies[] = {
-                    "Assembly-CSharp.dll",
                     "campus-submodule.Runtime.dll",
+                    "Assembly-CSharp.dll",
                 };
                 for (const char* assembly : kAssemblies) {
                     auto* klass = Il2cppUtils::GetClass(

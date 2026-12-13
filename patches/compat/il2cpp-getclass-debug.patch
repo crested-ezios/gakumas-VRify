@@ -1,0 +1,17 @@
+--- a/src/GakumasLocalify/Il2cppUtils.hpp
++++ b/src/GakumasLocalify/Il2cppUtils.hpp
+@@ -122,12 +122,12 @@
+                    const std::string& className) {
+         const auto assembly = UnityResolve::Get(assemblyName);
+         if (!assembly) {
+-            Log::ErrorFmt("GetMethodPointer error: assembly %s not found.", assemblyName.c_str());
++            Log::DebugFmt("GetMethodPointer error: assembly %s not found.", assemblyName.c_str());
+             return nullptr;
+         }
+         const auto pClass = assembly->Get(className, nameSpaceName);
+         if (!pClass) {
+-            Log::ErrorFmt("GetMethodPointer error: Class %s::%s not found.", nameSpaceName.c_str(), className.c_str());
++            Log::DebugFmt("GetMethodPointer error: Class %s::%s not found.", nameSpaceName.c_str(), className.c_str());
+             return nullptr;
+         }
+         return pClass;
