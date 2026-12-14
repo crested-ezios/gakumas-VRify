@@ -424,7 +424,7 @@ extern "C" GAKU_PLUGIN_EXPORT GakuStatus GakuPlugin_QueryMetadata(
     metadata.auxiliaryDlls = kAuxiliaryDlls;
     if (size >= sizeof(GakuPluginMetadataV1)) {
         metadata.hasRevision = 1u;
-        metadata.revision = 1u;
+        metadata.revision = 2u;
     }
     std::memcpy(output, &metadata, negotiatedSize);
     return GAKU_OK;
