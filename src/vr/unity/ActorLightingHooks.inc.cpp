@@ -397,19 +397,28 @@
     void AfterHostedDrawActorShadowAddRenderPasses(
         void* passSelf,
         void* renderer,
-        void* renderingData) noexcept {
+        void* renderingData,
+        std::uint8_t bypassed) noexcept {
         (void)renderer;
         const auto state = std::exchange(hostedShadowAddState, {});
-        if (!IsVrUnityRuntimeEnabled()) {
+        if (bypassed != 0U || !IsVrUnityRuntimeEnabled()) {
+            (void)passSelf;
 #ifdef GKMS_WINDOWS
             if (state.viewPatched) {
-                unityStereoRenderer.EndActorShadowViewPatch(renderingData);
+                try {
+                    unityStereoRenderer.EndActorShadowViewPatch(renderingData);
+                } catch (...) {
+                    ReportVrUnityHookException();
+                }
             }
             if (state.anchored) {
-                unityStereoRenderer.EndActorShadowSourceAnchor();
+                try {
+                    unityStereoRenderer.EndActorShadowSourceAnchor();
+                } catch (...) {
+                    ReportVrUnityHookException();
+                }
             }
 #else
-            (void)passSelf;
             (void)renderingData;
 #endif
             return;

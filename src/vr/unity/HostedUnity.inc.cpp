@@ -248,13 +248,13 @@ void ConnectHostCoordination() {
                 passSelf, renderer, renderingData, outBypass);
         };
         spCallbacks.onAfterAddRenderPasses = [](void*, void* passSelf, void* renderer,
-            void* renderingData) {
+            void* renderingData, uint8_t bypassed) {
             if (!IsUnityAccepting() || !unityReady.load(std::memory_order_acquire)) {
                 GakumasLocal::HookMain::CleanupStaleHostedShadowAddState();
                 return;
             }
             GakumasLocal::HookMain::AfterHostedDrawActorShadowAddRenderPasses(
-                passSelf, renderer, renderingData);
+                passSelf, renderer, renderingData, bypassed);
         };
         const auto st = shadowPass.registerObserver(shadowPass.context, &spCallbacks);
         shadowPassConnected.store(st == GAKU_OK, std::memory_order_release);

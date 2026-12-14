@@ -39,6 +39,23 @@ $hookCommand = 'call "{0}" -arch=x64 -host_arch=x64 -vcvars_ver={7} && cl.exe /n
 if ($LASTEXITCODE -ne 0) { throw 'Hosted hook-facade test compilation failed.' }
 & $hookExecutable
 if ($LASTEXITCODE -ne 0) { throw 'Hosted hook-facade behavior failed.' }
+$lightingHooksPath = Join-Path $projectRoot 'src/vr/unity/ActorLightingHooks.inc.cpp'
+$lightingHooksText = [IO.File]::ReadAllText($lightingHooksPath)
+$shadowSliceStart = $lightingHooksText.IndexOf('    struct ActorShadowAddRenderPassesState {')
+$shadowSliceEnd = $lightingHooksText.IndexOf("    // The un-inlinable ancestor of Setup/UpdateShadowData:")
+if ($shadowSliceStart -lt 0 -or $shadowSliceEnd -le $shadowSliceStart) {
+    throw "Failed to locate hosted DrawActorShadowPass helpers in $lightingHooksPath"
+}
+$shadowFragment = Join-Path $buildRoot 'hosted_shadow_pass_actual.inc'
+[IO.File]::WriteAllText($shadowFragment, $lightingHooksText.Substring($shadowSliceStart, $shadowSliceEnd - $shadowSliceStart), [Text.UTF8Encoding]::new($false))
+$shadowSource = Join-Path $PSScriptRoot 'cpp/hosted_shadow_pass_tests.cpp'
+$shadowExecutable = Join-Path $buildRoot 'hosted-shadow-pass-tests.exe'
+$shadowCommand = 'call "{0}" -arch=x64 -host_arch=x64 -vcvars_ver={5} && cl.exe /nologo /std:c++20 /utf-8 /EHsc /MT /W4 /DGAKU_VRIFY_HOSTED=1 /DGKMS_WINDOWS=1 /I"{1}" /I"{2}" /Fo:"{2}\\" /Fe:"{3}" "{4}"' -f `
+    $developerCommand, $LoaderSdkDirectory, $buildRoot, $shadowExecutable, $shadowSource, $toolchain.ToolsVersion
+& $env:ComSpec /d /s /c $shadowCommand
+if ($LASTEXITCODE -ne 0) { throw 'Hosted shadow-pass test compilation failed.' }
+& $shadowExecutable
+if ($LASTEXITCODE -ne 0) { throw 'Hosted shadow-pass behavior failed.' }
 $runRoot = Join-Path $buildRoot ('run-' + [Guid]::NewGuid().ToString('N'))
 $scenarios = @('abi', 'missing:gakuloader.log', 'missing:gakuloader.runtime',
     'missing:gakuloader.hooks', 'missing:gakuloader.actor-entry', 'service-conflict',
