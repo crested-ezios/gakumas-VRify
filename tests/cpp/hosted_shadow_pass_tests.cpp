@@ -282,13 +282,41 @@ void TestUnbypassedRuntimeDisabledMidFrame() {
 }
 
 void TestSdkCallbackSignatureMatch() {
+    static_assert(GAKU_SHADOW_PASS_VERSION == 2u, "GakuShadowPass ABI v2 required");
     ResetHarness(true);
     const FakeRenderingData initial = MakeInitialRenderingData();
     FakeRenderingData renderingData = initial;
     void* passSelf = reinterpret_cast<void*>(std::uintptr_t{0x6234});
     void* renderer = reinterpret_cast<void*>(std::uintptr_t{0xA678});
 
-    GakuShadowPassCallbacksV1 callbacks{};
+    struct FakeShadowPassHost {
+        GakuShadowPassCallbacksV2 registered{};
+        bool isRegistered = false;
+    } host{};
+
+    GakuShadowPassServiceV2 service{};
+    service.abiVersion = GAKU_SHADOW_PASS_VERSION;
+    service.structSize = sizeof(service);
+    service.context = &host;
+    service.registerObserver = [](void* ctx, const GakuShadowPassCallbacksV2* cb) -> GakuStatus {
+        auto* h = static_cast<FakeShadowPassHost*>(ctx);
+        if (!h || !cb || cb->abiVersion != GAKU_SHADOW_PASS_VERSION ||
+            cb->structSize != sizeof(GakuShadowPassCallbacksV2)) {
+            return GAKU_E_VERSION;
+        }
+        h->registered = *cb;
+        h->isRegistered = true;
+        return GAKU_OK;
+    };
+    service.unregisterObserver = [](void* ctx) -> GakuStatus {
+        auto* h = static_cast<FakeShadowPassHost*>(ctx);
+        if (!h || !h->isRegistered) return GAKU_E_UNAVAILABLE;
+        h->isRegistered = false;
+        h->registered = {};
+        return GAKU_OK;
+    };
+
+    GakuShadowPassCallbacksV2 callbacks{};
     callbacks.abiVersion = GAKU_SHADOW_PASS_VERSION;
     callbacks.structSize = sizeof(callbacks);
     callbacks.onBeforeAddRenderPasses = [](void*, void* p, void* r, void* rd, uint8_t* outBypass) {
@@ -298,14 +326,33 @@ void TestSdkCallbackSignatureMatch() {
         AfterHostedDrawActorShadowAddRenderPasses(p, r, rd, bypassed);
     };
 
+    Check(service.registerObserver(service.context, &callbacks) == GAKU_OK && host.isRegistered,
+        "GakuShadowPassServiceV2 registerObserver failed");
+
     std::uint8_t bypass = 0;
-    callbacks.onBeforeAddRenderPasses(nullptr, passSelf, renderer, &renderingData, &bypass);
+    host.registered.onBeforeAddRenderPasses(nullptr, passSelf, renderer, &renderingData, &bypass);
+    Check(std::memcmp(&renderingData, &initial, sizeof(initial)) != 0,
+        "SDK v2 before-pass did not patch renderingData");
     bypass = 1;
-    callbacks.onAfterAddRenderPasses(nullptr, passSelf, renderer, &renderingData, bypass);
+    host.registered.onAfterAddRenderPasses(nullptr, passSelf, renderer, &renderingData, bypass);
     Check(std::memcmp(&renderingData, &initial, sizeof(initial)) == 0,
-        "SDK callback round-trip with bypassed=1 failed to restore renderingData");
+        "SDK v2 callback round-trip with bypassed=1 failed to restore renderingData");
+    Check(!unityStereoRenderer.viewPatchActive && !unityStereoRenderer.anchorActive,
+        "SDK v2 callback round-trip with bypassed=1 left view patch or anchor active");
     Check(gLastCapturedPassSelf == nullptr,
-        "SDK callback round-trip with bypassed=1 captured left shadow data");
+        "SDK v2 callback round-trip with bypassed=1 captured left shadow data");
+
+    ResetHarness(true);
+    bypass = 0;
+    host.registered.onBeforeAddRenderPasses(nullptr, passSelf, renderer, &renderingData, &bypass);
+    host.registered.onAfterAddRenderPasses(nullptr, passSelf, renderer, &renderingData, 0);
+    Check(std::memcmp(&renderingData, &initial, sizeof(initial)) == 0,
+        "SDK v2 callback round-trip with bypassed=0 failed to restore renderingData");
+    Check(gLastCapturedPassSelf == passSelf,
+        "SDK v2 callback round-trip with bypassed=0 did not capture left shadow data");
+
+    Check(service.unregisterObserver(service.context) == GAKU_OK && !host.isRegistered,
+        "GakuShadowPassServiceV2 unregisterObserver failed");
 }
 
 } // namespace

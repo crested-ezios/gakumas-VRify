@@ -38,7 +38,7 @@ uint32_t renderCoordCaps = 0;
 std::atomic<bool> renderCoordConnected{false};
 unsigned char renderCoordUser{};
 
-GakuShadowPassServiceV1 shadowPass{};
+GakuShadowPassServiceV2 shadowPass{};
 bool shadowPassSelected = false;
 bool shadowPassValid = false;
 std::atomic<bool> shadowPassConnected{false};
@@ -99,10 +99,13 @@ void QueryHostRenderServices() {
         cameraAuthorityValid = true;
     }
 
-    GakuShadowPassServiceV1 sp{};
+    GakuShadowPassServiceV2 sp{};
     const auto spStatus = cameraHost.queryService(cameraHost.hostContext, GAKU_SERVICE_SHADOW_PASS,
         GAKU_SHADOW_PASS_VERSION, sizeof(sp), &sp);
-    if (spStatus != GAKU_E_UNAVAILABLE) {
+    if (spStatus == GAKU_E_VERSION) {
+        GakumasLocal::Log::InfoFmt(
+            "VRIFY_SHADOW_PASS version mismatch status=%d; falling back to ADD_HOOK", spStatus);
+    } else if (spStatus != GAKU_E_UNAVAILABLE) {
         shadowPassSelected = true;
         if (spStatus == GAKU_OK && sp.abiVersion == GAKU_SHADOW_PASS_VERSION &&
             sp.structSize >= sizeof(sp) && sp.context &&
@@ -237,7 +240,7 @@ void ConnectHostCoordination() {
     }
 
     if (shadowPassValid && !shadowPassConnected.load(std::memory_order_acquire)) {
-        GakuShadowPassCallbacksV1 spCallbacks{};
+        GakuShadowPassCallbacksV2 spCallbacks{};
         spCallbacks.abiVersion = GAKU_SHADOW_PASS_VERSION;
         spCallbacks.structSize = sizeof(spCallbacks);
         spCallbacks.userData = &shadowPassUser;
