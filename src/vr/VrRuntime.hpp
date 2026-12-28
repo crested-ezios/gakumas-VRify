@@ -92,7 +92,14 @@ public:
     // Must be called outside DllMain/loader lock. The returned success only
     // means the worker was started; PoseReady is reported asynchronously.
     bool Start(VrRuntimeConfig config, HookRegistrar registrar);
-    void Stop() noexcept;
+    struct StopStats {
+        long long joinUs = 0;
+        long long dispatchUs = 0;
+        long long resetUs = 0;
+        unsigned long long copies = 0;
+        bool retained = false;
+    };
+    void Stop(StopStats* stats = nullptr) noexcept;
     // Menu/localize enqueue WM_CLOSE; the window starts the XR exit handshake.
     // RequestGameQuit() does not stop or join the worker. The two-second
     // deadline bounds only the handshake; the window then synchronously stops
@@ -168,6 +175,10 @@ private:
     VrRuntimeConfig config_;
     HookRegistrar registrar_;
     std::thread worker_;
+    // Written by the worker, observed only after joining it.
+    bool workerReset_ = false;
+    long long dispatchUs_ = 0;
+    long long resetUs_ = 0;
     std::atomic<bool> stopRequested_{false};
     std::atomic<bool> gameQuitRequested_{false};
     std::atomic<bool> gameQuitClosePosted_{false};
@@ -264,8 +275,8 @@ inline bool StartVrRuntime(VrRuntimeConfig config, HookRegistrar registrar) {
     return VrRuntime::Instance().Start(std::move(config), registrar);
 }
 
-inline void StopVrRuntime() noexcept {
-    VrRuntime::Instance().Stop();
+inline void StopVrRuntime(VrRuntime::StopStats* stats = nullptr) noexcept {
+    VrRuntime::Instance().Stop(stats);
 }
 
 inline void RequestGameQuit(GameQuitSource source) noexcept {

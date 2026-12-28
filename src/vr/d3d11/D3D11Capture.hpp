@@ -98,6 +98,8 @@ public:
     // The texture itself is filled on Unity's Present thread.
     bool GetLatestFrame(FrameSnapshot& snapshot) const noexcept;
 
+    void BeginCapture() noexcept;
+    std::uint64_t CopyCount() const noexcept;
     void WakeWorker() noexcept;
     void Detach() noexcept;
 
@@ -214,6 +216,8 @@ private:
 
     mutable std::mutex captureMutex_;
     std::condition_variable captureChanged_;
+    bool wakeRequested_ = false;
+    std::uint64_t copyCount_ = 0;
     ID3D11Device* capturedDevice_ = nullptr;
     ID3D11DeviceContext* capturedContext_ = nullptr;
     IDXGISwapChain* capturedSwapChain_ = nullptr;

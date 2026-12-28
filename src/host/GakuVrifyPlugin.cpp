@@ -14,6 +14,8 @@
 #include "vr/i18n/VrI18n.hpp"
 #include "vr/config/VrifyConfig.hpp"
 #include <atomic>
+#include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <exception>
@@ -182,6 +184,8 @@ void DisableLocalifyBusiness() {
 
 void Shutdown(void*) noexcept {
     if (!activated.load() || stopping.exchange(true)) return;
+    using namespace std::chrono;
+    const auto start = steady_clock::now();
     GakumasVR::Hosted::CloseUnityAdmission();
     unityReady.store(false);
     gakumas::vr::SetLiveGazeRequested(false);
@@ -191,11 +195,24 @@ void Shutdown(void*) noexcept {
         actorService.unregisterEntry(actorService.context, GAKU_ACTOR_ENTRY_AFTER);
     actorBeforeRegistered = actorAfterRegistered = false;
     // Stop/join before releasing our leases; never call this under loader lock.
-    gakumas::vr::StopVrRuntime();
+    const auto admitted = steady_clock::now();
+    gakumas::vr::VrRuntime::StopStats stats;
+    gakumas::vr::StopVrRuntime(&stats);
     GakumasVrI18n::SetHostLanguageCallback(nullptr);
     languageService = {};
+    const auto releasing = steady_clock::now();
     GakumasVR::Hooks::Shutdown();
+    const auto done = steady_clock::now();
     lifecyclePhase.store(GAKU_VRIFY_PHASE_STOPPED);
+    char message[320];
+    std::snprintf(message, sizeof(message),
+        "VRify shutdown admission_us=%lld runtime_us=%lld join_us=%lld "
+        "worker_dispatch_us=%lld worker_reset_us=%lld hooks_us=%lld copies=%llu retained=%d",
+        duration_cast<microseconds>(admitted - start).count(),
+        duration_cast<microseconds>(releasing - admitted).count(), stats.joinUs,
+        stats.dispatchUs, stats.resetUs, duration_cast<microseconds>(done - releasing).count(),
+        stats.copies, int(stats.retained));
+    Log(stats.retained ? GAKU_LOG_WARNING : GAKU_LOG_INFO, message);
     Log(GAKU_LOG_INFO, "GakuVRify stopped; host retains modules and trampolines");
 }
 

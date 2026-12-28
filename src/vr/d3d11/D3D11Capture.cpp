@@ -146,8 +146,6 @@ bool D3D11Capture::FrameSnapshot::IsComplete() const noexcept {
 
 D3D11Capture::~D3D11Capture() {
     Detach();
-    std::lock_guard lock(captureMutex_);
-    ReleaseCapturedLocked();
 }
 
 D3D11Capture::HookInstallResult D3D11Capture::InstallHooks(const HookRegistrar& registrar) {
@@ -158,7 +156,6 @@ D3D11Capture::HookInstallResult D3D11Capture::InstallHooks(const HookRegistrar& 
     }
     if (installationAttempted_) {
         if (presentHookInstalled_ && present1HookInstalled_) {
-            active_.store(this, std::memory_order_release);
             return HookInstallResult::AlreadyInstalled;
         }
         return HookInstallResult::Failed;
@@ -170,7 +167,6 @@ D3D11Capture::HookInstallResult D3D11Capture::InstallHooks(const HookRegistrar& 
     }
 
     installationAttempted_ = true;
-    active_.store(this, std::memory_order_release);
 
     const bool creationAvailable = InstallCreationHooks(d3d11Module, registrar);
     const bool presentAvailable = InstallPresentFallback(d3d11Module, registrar);
@@ -488,11 +484,19 @@ void D3D11Capture::CaptureUnitySwapChain(IDXGISwapChain* swapChain) noexcept {
     ID3D11Multithread* multithread = nullptr;
     if (SUCCEEDED(context->QueryInterface(IID_PPV_ARGS(&multithread))) &&
         multithread != nullptr) {
-        multithread->SetMultithreadProtected(TRUE);
+        // Reuse protection supplied by the host. Older hosts and standalone
+        // still need the original fallback, but only once a headset is ready.
+        if (!multithread->GetMultithreadProtected())
+            multithread->SetMultithreadProtected(TRUE);
         multithreadProtected = multithread->GetMultithreadProtected() != FALSE;
         multithread->Release();
     }
-
+    if (!multithreadProtected) {
+        // Never cache an unsafe context. Retry on a later Present.
+        context->Release();
+        device->Release();
+        return;
+    }
     IDXGIDevice* dxgiDevice = nullptr;
     IDXGIAdapter* adapter = nullptr;
     DXGI_ADAPTER_DESC adapterDescription{};
@@ -512,6 +516,14 @@ void D3D11Capture::CaptureUnitySwapChain(IDXGISwapChain* swapChain) noexcept {
 
     {
         std::lock_guard lock(captureMutex_);
+        // A detour may have read active_ before teardown and obtained its
+        // own COM references while Detach was draining the previous capture.
+        if (active_.load(std::memory_order_acquire) != this) {
+            swapChain->Release();
+            context->Release();
+            device->Release();
+            return;
+        }
         ReleaseCapturedLocked();
         capturedDevice_ = device;
         capturedContext_ = context;
@@ -572,6 +584,7 @@ void D3D11Capture::CaptureUnityFrame(IDXGISwapChain* swapChain) noexcept {
             ResetFrameCandidateLocked();
             VR_PERF_SCOPE(copy, "present.copy-resource", [](std::string_view line) noexcept { (void)WriteVrLog(line); });
             capturedContext_->CopyResource(capturedFrame_, backBuffer);
+            ++copyCount_;
             ++frameGeneration_;
         } else {
             D3D11_TEXTURE2D_DESC mirrorDescription = sourceDescription;
@@ -597,6 +610,7 @@ void D3D11Capture::CaptureUnityFrame(IDXGISwapChain* swapChain) noexcept {
                     // Publish only a complete frame. Until this point readers retain
                     // the last fully copied texture from the previous layout.
                     capturedContext_->CopyResource(replacement, backBuffer);
+                    ++copyCount_;
                     ID3D11Texture2D* previousFrame = capturedFrame_;
                     capturedFrame_ = replacement;
                     capturedFrameDescription_ = frameCandidateDescription_;
@@ -929,12 +943,14 @@ bool D3D11Capture::WaitForSnapshot(
     std::chrono::milliseconds timeout) {
     std::unique_lock lock(captureMutex_);
     const bool changed = captureChanged_.wait_for(lock, timeout, [&] {
+        if (wakeRequested_) return true;
         return generation_ > lastGeneration && capturedDevice_ != nullptr && capturedContext_ != nullptr &&
                capturedSwapChain_ != nullptr && capturedFrame_ != nullptr &&
                frameDescriptionStableCount_ >= kRequiredStableFrameCount &&
                frameGeneration_ != 0;
     });
-    if (!changed) {
+    if (!changed || wakeRequested_) {
+        wakeRequested_ = false;
         return false;
     }
 
@@ -997,14 +1013,33 @@ void D3D11Capture::ReleaseCapturedLocked() noexcept {
     frameGeneration_ = 0;
 }
 
+void D3D11Capture::BeginCapture() noexcept {
+    active_.store(this, std::memory_order_release);
+}
+
+std::uint64_t D3D11Capture::CopyCount() const noexcept {
+    std::lock_guard lock(captureMutex_);
+    return copyCount_;
+}
+
 void D3D11Capture::WakeWorker() noexcept {
+    {
+        std::lock_guard lock(captureMutex_);
+        wakeRequested_ = true;
+    }
     captureChanged_.notify_all();
 }
 
 void D3D11Capture::Detach() noexcept {
     D3D11Capture* expected = this;
     active_.compare_exchange_strong(expected, nullptr, std::memory_order_acq_rel);
-    WakeWorker();
+    std::lock_guard lock(captureMutex_);
+    transparentBackbufferClear_.store(false, std::memory_order_release);
+    transparentClearPending_.clear();
+    transparentClearPendingDirty_ = false;
+    ReleaseCapturedLocked();
+    wakeRequested_ = true;
+    captureChanged_.notify_all();
 }
 
 } // namespace gakumas::vr::d3d11

@@ -306,6 +306,8 @@ bool VrRuntime::Start(VrRuntimeConfig config, HookRegistrar registrar) {
     stereoEyeWidth_.store(0, std::memory_order_release);
     stereoEyeHeight_.store(0, std::memory_order_release);
     stereoTargetGeneration_.store(0, std::memory_order_release);
+    workerReset_ = false;
+    dispatchUs_ = resetUs_ = 0;
     stopRequested_.store(false, std::memory_order_release);
     gameQuitRequested_.store(false, std::memory_order_release);
     gameQuitClosePosted_.store(false, std::memory_order_release);
@@ -359,7 +361,10 @@ void VrRuntime::RequestGameQuit(GameQuitSource source) noexcept {
         source == GameQuitSource::Console;
     if (!postClose) {
         if (gameQuit_.Request(GameQuit::Clock::now())) {
-            gameQuitRequested_.store(true, std::memory_order_release);
+            {
+                std::lock_guard waitLock(waitMutex_);
+                gameQuitRequested_.store(true, std::memory_order_release);
+            }
             log_.Write(std::string("[VR][runtime] GAME_QUIT source=") + GameQuitSourceName(source));
             if (State() == VrRuntimeState::Disabled || State() == VrRuntimeState::Stopped)
                 gameQuit_.Complete(GameQuit::Result::NoSession);
@@ -413,9 +418,15 @@ void VrRuntime::PumpGameQuit() noexcept {
     }
 }
 
-void VrRuntime::Stop() noexcept {
-    std::unique_lock lifecycleLock(lifecycleMutex_);
-    stopRequested_.store(true, std::memory_order_release);
+void VrRuntime::Stop(StopStats* stats) noexcept {
+    using namespace std::chrono;
+    // Only Start and Stop take this lock. Keep the worker exclusively owned
+    // through join so a concurrent restart cannot publish a second session.
+    std::lock_guard lifecycleLock(lifecycleMutex_);
+    {
+        std::lock_guard waitLock(waitMutex_);
+        stopRequested_.store(true, std::memory_order_release);
+    }
     endDispatch_.Close();
     ClearConfirmedMirrorLayout();
     SetStereoExpectedByRenderer(false);
@@ -425,27 +436,41 @@ void VrRuntime::Stop() noexcept {
     stopChanged_.notify_all();
     d3d11Capture_.WakeWorker();
 
-    if (worker_.joinable()) {
-        std::thread worker = std::move(worker_);
-        lifecycleLock.unlock();
-        worker.join();
-        lifecycleLock.lock();
+    const auto joining = steady_clock::now();
+    const bool joined = worker_.joinable();
+    if (joined) worker_.join();
+    if (stats) {
+        stats->joinUs = duration_cast<microseconds>(steady_clock::now() - joining).count();
+        stats->dispatchUs = dispatchUs_;
+        stats->resetUs = resetUs_;
+        stats->copies = d3d11Capture_.CopyCount();
     }
 
-    if (!endDispatch_.WaitForIdle(std::chrono::seconds(2))) {
+    // WorkerMain already closed dispatch and gave the outstanding callback
+    // its full grace period. Only recheck, never free a still-owned ticket.
+    if (!endDispatch_.WaitForIdle(joined ? milliseconds(0) : milliseconds(2000))) {
+        if (stats) stats->retained = true;
         Fault("OpenXR shutdown retains resources for an outstanding graphics callback");
         return;
     }
     DropPendingStereoGpuPublish();
-    d3d11Capture_.Detach();
-    graphicsHooksSnapshot_.store(false);
-    ReleasePointerDrag();
-    ResetThumbstickScroll("runtime-stop");
-    {
-        std::lock_guard xrLock(xrLifecycleMutex_);
-        sessionPublished_.store(false, std::memory_order_release);
-        openXr_.Reset();
+    if (!workerReset_) {
+        cameraInputMailbox_.Invalidate();
+        ReleasePointerDrag();
+        ResetThumbstickScroll("runtime-stop");
+        {
+            std::lock_guard xrLock(xrLifecycleMutex_);
+            sessionPublished_.store(false, std::memory_order_release);
+            openXr_.Reset();
+        }
+        d3d11Capture_.Detach();
     }
+    // This singleton deliberately outlives DLL detach. Release the frame,
+    // device and swapchain references while Unity is still alive.
+    queuedSourceFrame_.Reset();
+    activeSourceFrame_.Reset();
+    sessionGraphics_.Reset();
+    graphicsHooksSnapshot_.store(false);
     registrar_ = {};
     d3d11HooksReady_ = false;
     if (state_.load(std::memory_order_acquire) != VrRuntimeState::Disabled) {
@@ -909,11 +934,14 @@ void VrRuntime::WorkerMain() noexcept {
         if (!sessionPublished_.load(std::memory_order_acquire))
             gameQuit_.Complete(GameQuit::Result::NoSession);
         std::unique_lock waitLock(waitMutex_);
-        while (!stopRequested_.load(std::memory_order_acquire))
-            stopChanged_.wait_for(waitLock, std::chrono::milliseconds(50));
+        stopChanged_.wait(waitLock, [this] { return stopRequested_.load(); });
     }
     endDispatch_.Close();
-    if (!endDispatch_.WaitForIdle(std::chrono::seconds(2))) {
+    using namespace std::chrono;
+    const auto draining = steady_clock::now();
+    const bool idle = endDispatch_.WaitForIdle(seconds(2));
+    dispatchUs_ = duration_cast<microseconds>(steady_clock::now() - draining).count();
+    if (!idle) {
         Fault("OpenXR worker retains resources for an outstanding graphics callback");
         return;
     }
@@ -926,12 +954,15 @@ void VrRuntime::WorkerMain() noexcept {
     cameraInputMailbox_.Invalidate();
     ReleasePointerDrag();
     ResetThumbstickScroll("worker-stop");
+    const auto resetting = steady_clock::now();
     {
         std::lock_guard xrLock(xrLifecycleMutex_);
         sessionPublished_.store(false, std::memory_order_release);
         openXr_.Reset();
     }
     d3d11Capture_.Detach();
+    workerReset_ = true;
+    resetUs_ = duration_cast<microseconds>(steady_clock::now() - resetting).count();
     if (State() != VrRuntimeState::Faulted && State() != VrRuntimeState::Disabled &&
         State() != VrRuntimeState::Unavailable) {
         state_.store(VrRuntimeState::Stopped, std::memory_order_release);
@@ -1035,6 +1066,10 @@ void VrRuntime::WorkerMainImpl() {
         }
 
         SetState(VrRuntimeState::WaitingForGraphics);
+        // Present and Present1 stay registered throughout headset polling.
+        // Start collecting the eight stable frames before xrCreateSession,
+        // which needs that snapshot and must never gate its own input.
+        d3d11Capture_.BeginCapture();
         d3d11::D3D11Capture::Snapshot graphics;
         while (!stopRequested_.load(std::memory_order_acquire) &&
                !gameQuitRequested_.load(std::memory_order_acquire) &&
@@ -1107,6 +1142,7 @@ void VrRuntime::WorkerMainImpl() {
         if (sessionResult == openxr::OpenXrContext::SessionResult::RetryRuntime) {
             sessionGraphics_.Reset();
             openXr_.ResetInstance();
+            d3d11Capture_.Detach();
             capturedGeneration = 0;
             WaitOrStop(config_.runtimeRetryInterval);
             continue;
@@ -1304,6 +1340,7 @@ void VrRuntime::WorkerMainImpl() {
                 Fault("unable to reset the stopped OpenXR graphics session");
                 break;
             }
+            d3d11Capture_.Detach();
             capturedGeneration = 0;
             SetState(VrRuntimeState::WaitingForGraphics);
             continue;

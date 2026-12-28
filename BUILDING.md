@@ -17,6 +17,7 @@ From the VRify repository root:
 ```powershell
 ./build.ps1 -Mode Plugin -Configuration Release
 ./tests/test-hosted-plugin.ps1 -Configuration Release
+./tests/test-capture-lifecycle.ps1 -Configuration Release
 ```
 
 The release source includes public Loader SDK headers under `sdk/gakuloader/`; the development checkout defaults to a sibling `GakuLoader/include/`. Both accept `-LoaderSdkDirectory` for a compatible SDK directory. Use a matching ABI and retain its license notices. The plugin build does not require private Loader or Motion implementation code.
